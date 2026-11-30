@@ -96,3 +96,22 @@ body.admin { background: var(--mist); }
 .bulk-text[lang="ig"] { font-family: var(--serif); font-weight: 600; }
 .bulk-text:focus { outline: none; border-color: var(--indigo); box-shadow: var(--focus); }
 @media (max-width: 560px) { .bulk-grid.three { grid-template-columns: 1fr 1fr 72px; } .bulk-text { height: 300px; font-size: 1rem; } }
+
+/* Recording studio */
+.speaker-bar { margin-bottom: 4px; }
+.speaker-bar .form-grid { margin: 10px 0 12px; }
+.studio { padding: 28px 24px; display: grid; gap: 16px; justify-items: start; }
+.studio-progress { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-weight: 600; }
+.studio-word { font: 700 clamp(2.6rem, 9vw, 4rem)/1.05 var(--serif); letter-spacing: -.02em; color: var(--ink); overflow-wrap: anywhere; }
+.studio-meaning { margin: 0; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); }
+.rec-btn.big { width: 76px; height: 76px; }
+.rec-btn.big svg { width: 30px; height: 30px; }
+.studio .rec-row { width: 100%; }
+
+/* Story line editor */
+.story-line-edit { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 6px 12px; padding: 16px 0; border-bottom: 1px solid var(--line-soft); }
+.sl-num { font: 700 1.1rem var(--serif); color: var(--camwood); }
+.sl-ig { font: 700 1.25rem/1.35 var(--serif); }
+.sl-en { color: var(--ink-2); }
+.sl-audio { grid-column: 2; display: grid; gap: 8px; }
+.sl-audio .rec-btn { width: 48px; height: 48px; }

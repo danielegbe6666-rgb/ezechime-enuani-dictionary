@@ -1,7 +1,7 @@
 // Shared data layer for the public dictionary and the admin dashboard.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { getFirestore, collection, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { getFirestore, collection, getDocs, getDoc, doc, query, where } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import { firebaseConfig, OWNER_EMAIL, SITE } from "./config.js";
 
 export const app = initializeApp(firebaseConfig);
@@ -113,6 +113,15 @@ export async function loadLiveEntries() {
   }
   writeCache(all);
   return all;
+}
+
+/* ---------- Stories ---------- */
+
+export async function loadStories() {
+  try {
+    const snap = await getDocs(query(collection(db, "stories"), where("published", "==", true)));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.ref).localeCompare(String(a.ref)));
+  } catch { return []; }
 }
 
 /* ---------- Feature switches ---------- */

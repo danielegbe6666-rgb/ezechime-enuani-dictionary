@@ -38,6 +38,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Stories: published ones are public; drafts are for the team.
+    match /stories/{id} {
+      allow read: if resource.data.published == true || isStaff();
+      allow create: if isEditor();
+      allow update: if isEditor() || (isRecorder() && onlyChanges(['lines', 'updatedAt', 'updatedBy']));
+      allow delete: if isAdmin();
+    }
+
     // Recordings (WAV stored as base64, under 1 MB per clip).
     match /audio/{id} {
       allow read: if true;

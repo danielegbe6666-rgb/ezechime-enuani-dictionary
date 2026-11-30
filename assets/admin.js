@@ -133,6 +133,8 @@ async function audit(action, target = "", details = "") {
 function render() {
   const tabs = [
     ["words", "Words", S.entries.length, can.view],
+    ["record", "Record", null, can.record],
+    ["stories", "Stories", null, can.edit],
     ["suggestions", "Suggestions", S.suggestions.length, can.view],
     ["features", "Future features", null, can.view],
     ["data", "Data and backup", null, can.admin],
@@ -143,7 +145,7 @@ function render() {
   const bar = h("div", { class: "tabs", role: "tablist" }, tabs.map(([id, label, n]) =>
     h("button", { role: "tab", type: "button", "aria-selected": String(S.tab === id), onclick: () => { S.tab = id; render(); } },
       label, n != null && (id !== "suggestions" || n) ? h("span", { class: id === "suggestions" ? "badge" : "badge quiet" }, n) : null)));
-  const view = { words: viewWords, suggestions: viewSuggestions, features: viewFeatures, data: viewData, team: viewTeam, activity: viewActivity }[S.tab]();
+  const view = { words: viewWords, record: viewStudio, stories: viewStories, suggestions: viewSuggestions, features: viewFeatures, data: viewData, team: viewTeam, activity: viewActivity }[S.tab]();
   app.replaceChildren(bar, view);
 }
 
@@ -171,7 +173,9 @@ function viewWords() {
         h("td", {}, e.meaning),
         h("td", { class: "hide-sm muted" }, e.category),
         h("td", { class: "hide-sm muted" }, e.ref || h("span", { class: "tag warn" }, "No number"), e.inDb ? null : [" ", h("span", { class: "tag" }, "Built-in")]),
-        h("td", {}, e.audio.length ? h("span", { class: "tag ok" }, e.audio.length === 1 ? "1 recording" : `${e.audio.length} recordings`) : h("span", { class: "muted" }, "None"))))))));
+        h("td", {}, e.audio.length ? h("span", { class: "tag ok" }, e.audio.length === 1 ? "1 recording" : `${e.audio.length} recordings`)
+          : can.record(S.role) && e.inDb ? h("button", { class: "btn quiet", type: "button", onclick: ev => { ev.stopPropagation(); studio.filter = "missing"; studio.cat = ""; S.tab = "record"; const list = S.entries.filter(x => x.inDb && !x.audio.length).sort(compareEntries); studio.pos = Math.max(0, list.indexOf(e)); render(); } }, h("span", { svg: ICONS.mic }), "Record")
+          : h("span", { class: "muted" }, "None"))))))));
     if (!list.length) box.append(h("p", { class: "empty" }, "No words match."));
   };
   search.addEventListener("input", () => { S.q = search.value; draw(); });
@@ -433,14 +437,15 @@ function openBulk() {
 }
 
 // Reserve a run of reference numbers in one step, so a batch gets EZ-0101 to EZ-0120 without gaps or clashes.
-async function reserveRefs(count) {
+async function reserveRefs(count, field = "nextRef", prefix = "EZ") {
   const maxKnown = Math.max(0, ...S.entries.map(e => refNumber(e.ref)));
   return runTransaction(db, async tx => {
     const ref = doc(db, "meta", "counters");
     const snap = await tx.get(ref);
-    const first = Math.max(snap.exists() ? snap.data().nextRef || 1 : 1, maxKnown + 1);
-    tx.set(ref, { nextRef: first + count }, { merge: true });
-    return Array.from({ length: count }, (_, i) => formatRef(first + i));
+    const known = field === "nextRef" ? maxKnown + 1 : 1;
+    const first = Math.max(snap.exists() ? snap.data()[field] || 1 : 1, known);
+    tx.set(ref, { [field]: first + count }, { merge: true });
+    return Array.from({ length: count }, (_, i) => prefix === "EZ" ? formatRef(first + i) : `${prefix}-${String(first + i).padStart(4, "0")}`);
   });
 }
 
@@ -584,6 +589,282 @@ function clipPlayer(a, coll) {
     catch { b.innerHTML = ICONS.play; }
   });
   return b;
+}
+
+/* ---------- Shared recording widget ---------- */
+
+// Speaker details are remembered on this device so a recording session needs them only once.
+const speakerPrefs = () => { try { return JSON.parse(localStorage.getItem("ezd-speaker") || "{}"); } catch { return {}; } };
+const saveSpeakerPrefs = p => { try { localStorage.setItem("ezd-speaker", JSON.stringify(p)); } catch { /* ignore */ } };
+const consentGiven = new Set(); // speakers who agreed during this session
+
+function speakerBar(onChange) {
+  const p = speakerPrefs();
+  const speaker = h("input", { class: "input", placeholder: "Speaker's name", "aria-label": "Speaker's name", maxlength: 100, value: p.speaker || "" });
+  const village = h("input", { class: "input", placeholder: "Speaker's village", "aria-label": "Speaker's village", maxlength: 100, value: p.village || "" });
+  const box = h("input", { type: "checkbox" });
+  const consent = h("label", { class: "check" }, box, h("span", {}, "I asked the speaker, and they agree that their recordings may be kept in the archive and shared under CC BY-NC 4.0 (free non-commercial use), with their name as credit."));
+  const sync = () => {
+    saveSpeakerPrefs({ speaker: speaker.value.trim(), village: village.value.trim() });
+    box.checked = consentGiven.has(speaker.value.trim().toLowerCase());
+    onChange?.();
+  };
+  box.addEventListener("change", () => {
+    const k = speaker.value.trim().toLowerCase();
+    if (box.checked && k) consentGiven.add(k); else consentGiven.delete(k);
+    onChange?.();
+  });
+  speaker.addEventListener("input", sync); village.addEventListener("input", sync);
+  box.checked = consentGiven.has((p.speaker || "").toLowerCase());
+  const get = () => ({ speaker: speaker.value.trim(), village: village.value.trim(), ok: box.checked && !!speaker.value.trim() });
+  return { el: h("div", { class: "panel card speaker-bar" }, h("h3", {}, "Who is speaking?"), h("div", { class: "form-grid two" }, speaker, village), consent), get };
+}
+
+// A record button with timer and level meter. Calls onTake({blob, durationSec, sampleRate}) when a take is ready.
+function recControl({ onTake, onError, hint = `Speak clearly. Recording stops by itself after ${MAX_SECONDS} seconds.`, big = false }) {
+  const timer = h("span", { class: "timer" }, "0.0 s");
+  const meter = h("span", { class: "meter" }, h("span"));
+  const btn = h("button", { class: "rec-btn" + (big ? " big" : ""), type: "button", "aria-label": "Start recording", svg: ICONS.mic });
+  const note = h("span", { class: "hint" }, "Tap the red button to record.");
+  let session = null;
+  async function start() {
+    try {
+      session = await startRecording({
+        onTick: s => { timer.textContent = `${s.toFixed(1)} s`; },
+        onLevel: p => { meter.firstChild.style.width = Math.min(100, p * 140) + "%"; }
+      });
+      session.autoStop.then(stop);
+      btn.classList.add("is-recording"); btn.innerHTML = ICONS.stop; btn.setAttribute("aria-label", "Stop recording");
+      note.textContent = hint;
+    } catch { onError?.("The microphone could not start. Allow microphone access for this site, then try again."); }
+  }
+  async function stop() {
+    if (!session) return;
+    const s = session; session = null;
+    const take = await s.stop();
+    btn.classList.remove("is-recording"); btn.innerHTML = ICONS.mic; btn.setAttribute("aria-label", "Record again");
+    meter.firstChild.style.width = "0"; note.textContent = "Listen back, then save, or tap red to record again.";
+    onTake(take);
+  }
+  btn.addEventListener("click", () => session ? stop() : start());
+  return { el: h("div", { class: "rec-row" }, btn, meter, timer, note), toggle: () => (session ? stop() : start()), recording: () => !!session };
+}
+
+async function storeClip(take, meta, coll) {
+  const data = await blobToBase64(take.blob);
+  if (data.length > 900000) throw new Error(`The recording is too long. Keep it under ${MAX_SECONDS} seconds.`);
+  const clip = await addDoc(collection(db, coll), { data, mime: take.blob.type || "audio/wav", consent: true, recordedBy: me(), ...meta });
+  return clip.id;
+}
+
+/* ---------- Recording studio: one word after another ---------- */
+
+const studio = { filter: "missing", cat: "", pos: 0 };
+
+function viewStudio() {
+  const status = h("p", { class: "status-line", role: "status" });
+  const who = speakerBar(() => draw());
+  const filter = h("select", { class: "input", "aria-label": "Which words" },
+    [["missing", "Words without sound"], ["all", "All words"]].map(([v, l]) => h("option", { value: v, selected: studio.filter === v }, l)));
+  const cats = [...new Set(S.entries.map(e => e.category))].sort();
+  const cat = h("select", { class: "input", "aria-label": "Category" }, h("option", { value: "" }, "All categories"), cats.map(c => h("option", { selected: studio.cat === c }, c)));
+  filter.addEventListener("change", () => { studio.filter = filter.value; studio.pos = 0; draw(); });
+  cat.addEventListener("change", () => { studio.cat = cat.value; studio.pos = 0; draw(); });
+  const stage = h("div");
+  const notImported = S.entries.filter(e => !e.inDb).length;
+
+  function list() {
+    return S.entries.filter(e => e.inDb && (!studio.cat || e.category === studio.cat) && (studio.filter === "all" || !e.audio.length)).sort(compareEntries);
+  }
+  function draw() {
+    const words = list();
+    const done = S.entries.filter(e => e.audio.length).length;
+    if (!words.length) {
+      stage.replaceChildren(h("div", { class: "panel empty" }, h("strong", {}, studio.filter === "missing" ? "Every word here has a recording" : "No words to record"),
+        h("p", {}, notImported ? `${notImported} built-in words must be imported first: open Data and backup, then Import.` : "Choose another category, or show all words.")));
+      return;
+    }
+    if (studio.pos >= words.length) studio.pos = 0;
+    const e = words[studio.pos];
+    let take = null;
+    const preview = h("div", { class: "rec-row" });
+    const save = h("button", { class: "btn", type: "button", disabled: true }, "Save and next word");
+    const rec = recControl({
+      big: true,
+      onTake: t => { take = t; preview.replaceChildren(h("audio", { controls: true, autoplay: true, src: URL.createObjectURL(t.blob) })); save.disabled = false; save.focus(); },
+      onError: m => { status.className = "status-line err"; status.textContent = m; }
+    });
+    save.addEventListener("click", async () => {
+      const w = who.get();
+      if (!w.ok) { status.className = "status-line err"; status.textContent = "Add the speaker's name and tick the consent box first."; return; }
+      save.disabled = true; status.className = "status-line"; status.textContent = "Saving…";
+      try {
+        const coll = e.coll === "private_entries" ? "private_audio" : "audio";
+        const meta = { speaker: w.speaker, village: w.village, durationSec: take.durationSec, sampleRate: take.sampleRate, recordedAt: new Date().toISOString() };
+        const clipId = await storeClip(take, { ref: e.ref, ...meta }, coll);
+        const item = { clipId, ...meta };
+        await updateDoc(doc(db, e.coll, e.id), { audio: arrayUnion(item), updatedAt: serverTimestamp(), updatedBy: me() });
+        e.audio = [...e.audio, item];
+        await audit("add-recording", e.ref, w.speaker);
+        status.className = "status-line ok"; status.textContent = `Saved ${e.term}. It is live on the site.`;
+        if (studio.filter === "all") studio.pos += 1;
+        draw();
+      } catch (err) { save.disabled = false; status.className = "status-line err"; status.textContent = "Not saved: " + friendly(err); }
+    });
+    stage.replaceChildren(h("section", { class: "panel studio" },
+      h("p", { class: "studio-progress" }, `Word ${studio.pos + 1} of ${words.length}`, h("span", {}, `${done} of ${S.entries.length} words have sound`)),
+      h("div", { class: "studio-word", lang: "ig" }, e.term),
+      h("p", { class: "studio-meaning" }, e.meaning, h("span", { class: "muted" }, ` (${e.category}, ${e.ref})`)),
+      e.audio.length ? h("p", { class: "hint" }, `Already has ${e.audio.length} recording${e.audio.length > 1 ? "s" : ""}. A new one is added beside it.`) : null,
+      rec.el, preview,
+      h("div", { class: "sheet-actions" }, save,
+        h("button", { class: "btn quiet", type: "button", onclick: () => { studio.pos = Math.max(0, studio.pos - 1); draw(); } }, "Previous"),
+        h("button", { class: "btn quiet", type: "button", onclick: () => { studio.pos += 1; draw(); } }, "Skip this word")),
+      h("p", { class: "hint" }, "On a computer: press the space bar to start and stop, and Enter to save.")));
+    stage.onkeydown = null;
+    window.__studioKeys = ev => {
+      if (S.tab !== "record" || layer.childElementCount || /input|textarea|select/i.test(document.activeElement.tagName)) return;
+      if (ev.code === "Space") { ev.preventDefault(); rec.toggle(); }
+      if (ev.key === "Enter" && !save.disabled) { ev.preventDefault(); save.click(); }
+    };
+  }
+  draw();
+  return h("div", {},
+    h("p", { class: "summary" }, "Record words one after another. Fill in the speaker once, then record, listen, and save. The next word appears by itself."),
+    who.el, h("div", { class: "toolbar", style: "margin-top:16px" }, filter, cat), status, stage);
+}
+document.addEventListener("keydown", ev => window.__studioKeys?.(ev));
+
+/* ---------- Stories: each line is its own short recording ---------- */
+
+function viewStories() {
+  const box = h("div", {}, h("p", { class: "status-line" }, "Loading stories…"));
+  getDocs(collection(db, "stories")).then(snap => {
+    const stories = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
+    box.replaceChildren(
+      h("div", { class: "toolbar" }, h("p", { class: "summary", style: "margin:0" }, "Stories, proverbs, songs and conversations. Each line has its own recording of up to 12 seconds, so listeners see every line as it is spoken."),
+        h("span", { class: "spacer" }), can.edit(S.role) ? h("button", { class: "btn", type: "button", onclick: () => openStory(null) }, h("span", { svg: ICONS.plus }), "New story") : null),
+      stories.length ? h("div", { class: "panel tight" }, h("table", { class: "table" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Title"), h("th", { class: "hide-sm" }, "Lines"), h("th", {}, "Recorded"), h("th", {}, "Status"))),
+        h("tbody", {}, stories.map(st => {
+          const lines = st.lines || [], rec = lines.filter(l => l.clipId).length;
+          return h("tr", { class: "clickable", tabindex: 0, onclick: () => openStory(st), onkeydown: ev => ev.key === "Enter" && openStory(st) },
+            h("td", {}, h("b", {}, st.title), h("div", { class: "muted" }, st.ref || "")),
+            h("td", { class: "hide-sm" }, lines.length),
+            h("td", {}, h("span", { class: rec === lines.length && rec ? "tag ok" : "tag warn" }, `${rec} of ${lines.length}`)),
+            h("td", {}, h("span", { class: st.published ? "tag ok" : "tag" }, st.published ? "Published" : "Draft")));
+        }))))
+        : h("div", { class: "panel empty" }, h("strong", {}, "No stories yet"), h("p", {}, "Choose New story to write the first one.")));
+  }).catch(err => box.replaceChildren(h("p", { class: "status-line err" }, "Stories could not be loaded: " + friendly(err))));
+  return box;
+}
+
+function openStory(story) {
+  const st = story ? JSON.parse(JSON.stringify(story)) : { title: "", summary: "", lines: [], published: false };
+  const status = h("p", { class: "status-line", role: "status" });
+  const title = h("input", { class: "input", id: "s-title", maxlength: 150, value: st.title, placeholder: "Title, for example: The tortoise and the birds" });
+  const summary = h("textarea", { class: "input", id: "s-summary", maxlength: 600, rows: 2, placeholder: "One or two sentences on what the story is about" });
+  summary.value = st.summary || "";
+  const kind = h("select", { class: "input", id: "s-kind" }, ["Story", "Proverb", "Song", "Conversation", "History", "Other"].map(k => h("option", { selected: st.kind === k }, k)));
+  const who = speakerBar();
+  const linesBox = h("div");
+
+  // Text entry: Énuani lines on the left, English on the right, matched line by line.
+  const ig = h("textarea", { class: "bulk-text", wrap: "off", lang: "ig", spellcheck: "false", placeholder: "First line in Énuani\nSecond line\n…" });
+  const en = h("textarea", { class: "bulk-text", wrap: "off", spellcheck: "false", placeholder: "First line in English\nSecond line\n…" });
+  ig.value = st.lines.map(l => l.text).join("\n"); en.value = st.lines.map(l => l.translation).join("\n");
+  [ig, en].forEach(t => t.addEventListener("scroll", () => { (t === ig ? en : ig).scrollTop = t.scrollTop; }));
+  const apply = h("button", { class: "btn secondary", type: "button" }, "Update the lines");
+  apply.addEventListener("click", () => {
+    const a = ig.value.replace(/\r/g, "").split("\n"), b = en.value.replace(/\r/g, "").split("\n");
+    const n = Math.max(a.length, b.length), next = [];
+    for (let i = 0; i < n; i++) {
+      const text = (a[i] || "").trim().normalize("NFC"), translation = (b[i] || "").trim();
+      if (!text && !translation) continue;
+      const old = st.lines.find(l => l.text === text); // keep a recording when its line is unchanged
+      next.push({ text, translation, ...(old?.clipId ? { clipId: old.clipId, durationSec: old.durationSec, speaker: old.speaker } : {}) });
+    }
+    st.lines = next; drawLines();
+    status.className = "status-line"; status.textContent = `${next.length} lines. Record each one below, then save.`;
+  });
+
+  function drawLines() {
+    linesBox.replaceChildren(...st.lines.map((l, i) => {
+      const row = h("div", { class: "story-line-edit" });
+      const paint = () => {
+        const rec = recControl({
+          hint: "Read this line. Stops by itself after 12 seconds.",
+          onTake: t => { l.pending = t; paint(); },
+          onError: m => { status.className = "status-line err"; status.textContent = m; }
+        });
+        row.replaceChildren(
+          h("div", { class: "sl-num" }, i + 1),
+          h("div", { class: "sl-text" }, h("div", { class: "sl-ig", lang: "ig" }, l.text || h("span", { class: "tag red" }, "Énuani missing")), h("div", { class: "sl-en" }, l.translation || h("span", { class: "tag warn" }, "English missing"))),
+          h("div", { class: "sl-audio" },
+            l.clipId && !l.pending ? h("div", { class: "rec-row" }, clipPlayer({ clipId: l.clipId }, "audio"), h("span", { class: "tag ok" }, `Recorded ${l.durationSec || ""} s`)) : null,
+            l.pending ? h("div", { class: "rec-row" }, h("audio", { controls: true, src: URL.createObjectURL(l.pending.blob) }), h("span", { class: "tag warn" }, "Not saved yet")) : null,
+            rec.el));
+      };
+      paint();
+      return row;
+    }));
+  }
+  drawLines();
+
+  const save = h("button", { class: "btn", type: "button" }, "Save story");
+  const pub = h("label", { class: "check" }, h("input", { type: "checkbox", checked: st.published }), h("span", {}, "Published: visible on the public site"));
+  save.addEventListener("click", async () => {
+    if (!title.value.trim()) { status.className = "status-line err"; status.textContent = "Give the story a title."; return; }
+    if (!st.lines.length) { status.className = "status-line err"; status.textContent = "Add the lines, then choose Update the lines."; return; }
+    const pending = st.lines.filter(l => l.pending);
+    const w = who.get();
+    if (pending.length && !w.ok) { status.className = "status-line err"; status.textContent = "Add the speaker's name and tick the consent box to save recordings."; return; }
+    save.disabled = true; status.className = "status-line"; status.textContent = "Saving…";
+    try {
+      if (!st.id) {
+        const [ref] = await reserveRefs(1, "nextStoryRef", "ST");
+        st.ref = ref; st.id = ref;
+      }
+      let n = 0;
+      for (const [i, l] of st.lines.entries()) {
+        if (!l.pending) continue;
+        status.textContent = `Saving recording ${++n} of ${pending.length}…`;
+        const meta = { speaker: w.speaker, village: w.village, durationSec: l.pending.durationSec, sampleRate: l.pending.sampleRate, recordedAt: new Date().toISOString() };
+        l.clipId = await storeClip(l.pending, { story: st.ref, line: i, ...meta }, "audio");
+        l.durationSec = meta.durationSec; l.speaker = w.speaker;
+        delete l.pending;
+      }
+      const lines = st.lines.map(({ pending, ...rest }) => rest);
+      await setDoc(doc(db, "stories", st.id), {
+        ref: st.ref, title: title.value.trim(), summary: summary.value.trim(), kind: kind.value,
+        speaker: w.speaker || st.speaker || "", village: w.village || st.village || "",
+        lines, published: pub.querySelector("input").checked,
+        updatedAt: serverTimestamp(), updatedBy: me(), ...(story ? {} : { createdAt: serverTimestamp(), createdBy: me() })
+      }, { merge: true });
+      await audit(story ? "edit-story" : "add-story", st.ref, title.value.trim());
+      status.className = "status-line ok"; status.textContent = pub.querySelector("input").checked ? `Saved and published as ${st.ref}.` : `Saved as a draft (${st.ref}).`;
+      drawLines(); story = st;
+    } catch (err) { console.error(err); status.className = "status-line err"; status.textContent = "Not saved: " + friendly(err); }
+    finally { save.disabled = false; }
+  });
+
+  const sheet = h("article", { class: "sheet editor bulk", role: "dialog", "aria-modal": "true", "aria-labelledby": "story-title" },
+    h("div", { class: "sheet-bar" }, h("span", { class: "ref" }, st.ref || "New story"), h("button", { class: "icon-btn", type: "button", "aria-label": "Close", svg: ICONS.close, onclick: () => { closeEditor(); if (S.tab === "stories") render(); } })),
+    h("div", { class: "sheet-body" },
+      h("h2", { class: "headword", id: "story-title" }, story ? st.title : "New story"),
+      h("div", { class: "form-grid two", style: "margin-top:12px" },
+        h("div", { class: "field span-2" }, h("label", { for: "s-title" }, "Title"), title),
+        h("div", { class: "field span-2" }, h("label", { for: "s-summary" }, "What it is about"), summary),
+        h("div", { class: "field" }, h("label", { for: "s-kind" }, "Kind"), kind)),
+      h("h3", { class: "subhead" }, "1. Write the lines"),
+      h("p", { class: "hint" }, "One sentence per line. Énuani on the left, English on the right, in the same order. Keep each line short enough to say in 12 seconds."),
+      h("div", { style: "margin:10px 0" }, charPad({ compact: true })),
+      h("div", { class: "bulk-grid" }, h("div", { class: "bulk-col" }, h("label", {}, "Énuani"), ig), h("div", { class: "bulk-col" }, h("label", {}, "English"), en)),
+      h("div", { class: "sheet-actions" }, apply),
+      h("h3", { class: "subhead" }, "2. Record each line"), who.el, linesBox),
+    h("div", { class: "editor-foot" }, save, pub, status));
+  layer.replaceChildren(h("div", { class: "sheet-backdrop" }), sheet);
+  document.body.style.overflow = "hidden";
 }
 
 /* ---------- Suggestions ---------- */
@@ -847,7 +1128,7 @@ const describe = a => ({
   "add-word": "added", "edit-word": "edited", "delete-word": "deleted", "change-visibility": "changed who can see",
   "add-recording": "recorded", "delete-recording": "deleted a recording of", "approve-suggestion": "approved a suggestion as",
   "reject-suggestion": "rejected suggestion", "feature-switch": "switched feature", "import-built-in-words": "imported built-in words",
-  "assign-numbers": "assigned reference numbers", "bulk-add": "added many words", "full-backup": "made a full backup", "add-team-member": "added to the team",
+  "assign-numbers": "assigned reference numbers", "bulk-add": "added many words", "add-story": "added story", "edit-story": "edited story", "full-backup": "made a full backup", "add-team-member": "added to the team",
   "remove-team-member": "removed from the team"
 }[a] || a);
 

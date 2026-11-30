@@ -20,6 +20,14 @@
     {
       "source": "/numbers",
       "destination": "/index.html"
+    },
+    {
+      "source": "/stories",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/s/:ref",
+      "destination": "/index.html"
     }
   ],
   "headers": [

@@ -328,6 +328,33 @@ footer { border-top: 1px solid var(--line-soft); background: var(--paper); }
 .numbers .n-play { width: 1%; }
 @media (max-width: 640px) { .numbers th, .numbers td { padding: 12px 14px; } .numbers .n-en { font-size: .95rem; } }
 
+/* ---------- Stories ---------- */
+.page.wide { max-width: 860px; }
+.story-cards { display: grid; gap: 14px; margin-top: 20px; }
+@media (min-width: 720px) { .story-cards { grid-template-columns: 1fr 1fr; } }
+.story-card { display: grid; gap: 6px; padding: 22px; text-decoration: none; color: inherit; }
+.story-card:hover { border-color: #c3c8dc; }
+.story-kind { color: var(--camwood); font-weight: 700; font-size: .95rem; }
+.story-title { font: 700 1.45rem/1.2 var(--serif); color: var(--ink); }
+.story-sum { color: var(--ink-2); }
+.story-meta { color: var(--muted); font-size: .95rem; }
+.story-back { margin: 0 0 12px; }
+.story-summary { font-size: 1.2rem !important; }
+.story-controls { margin: 18px 0 16px; }
+.story-lines { list-style: none; margin: 0; padding: 8px 0; }
+.story-line { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; padding: 14px 20px; border-left: 4px solid transparent; transition: background-color .2s; }
+.story-line + .story-line { border-top: 1px solid var(--line-soft); }
+.story-line.is-current { background: var(--indigo-tint); border-left-color: var(--indigo); }
+.line-play { width: 40px; height: 40px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--paper); color: var(--indigo); display: grid; place-items: center; }
+.line-play:disabled { opacity: .35; }
+.line-play svg { width: 16px; height: 16px; }
+.line-ig { margin: 0 !important; font: 700 1.35rem/1.4 var(--serif) !important; color: var(--ink) !important; }
+.line-en { margin: 4px 0 0 !important; color: var(--ink-2); font-size: 1.05rem !important; }
+.no-en .line-en { display: none; }
+.story-word { color: inherit; text-decoration: underline; text-decoration-color: var(--kola); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.story-tip { margin-top: 12px; color: var(--muted); }
+@media (max-width: 640px) { .story-line { padding: 12px 14px; grid-template-columns: 40px minmax(0, 1fr); } }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60;

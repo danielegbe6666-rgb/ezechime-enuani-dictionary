@@ -9,6 +9,7 @@ export const FEATURES = [
   { id: "one-database", name: "All words in one database", horizon: "Now", core: true, about: "Every word lives in one place and can be corrected from the dashboard." },
   { id: "rich-entries", name: "Rich entries", horizon: "Now", core: true, about: "Part of speech, examples, variants, tone, speaker, village and notes on every word." },
   { id: "audio", name: "Recorded pronunciation", horizon: "Now", core: true, about: "Record a word on a phone and play it back on the public site." },
+  { id: "stories", name: "Stories with text that follows the voice", horizon: "Now", core: true, about: "Stories, proverbs and songs, one short recording per line, with the line lighting up as it is spoken." },
   { id: "spelling-search", name: "Spelling-tolerant search", horizon: "Now", core: true, about: "Finds a word however its accents are typed. Both community and standard spellings are stored." },
   { id: "exports", name: "Exports and backups", horizon: "Now", core: true, about: "Download everything as JSON, CSV or LIFT at any time." },
   { id: "roles", name: "Team roles and activity log", horizon: "Now", core: true, about: "Administrators, editors, reviewers and recorders. Every change is logged." },

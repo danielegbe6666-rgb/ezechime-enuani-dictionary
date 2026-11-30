@@ -3,7 +3,7 @@ import { onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/f
 import { collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {
   auth, db, h, ICONS, MARK_SVG, SPIRAL_PATH, CATEGORIES, posLabel, plain, initialOf, compareEntries,
-  loadSeed, readCache, loadLiveEntries, loadFeatureFlags, roleOf, can, audioUrl, citations, entryUrl
+  loadSeed, readCache, loadLiveEntries, loadFeatureFlags, loadStories, roleOf, can, audioUrl, citations, entryUrl
 } from "./core.js";
 import { isOn } from "./features.js";
 import { SITE } from "./config.js";
@@ -11,7 +11,7 @@ import { mountTextSize } from "./textsize.js";
 import { charPad } from "./charpad.js";
 mountTextSize(document.getElementById("textsize"));
 
-const state = { entries: [], flags: {}, role: "", category: "", query: "", limit: 200, live: false };
+const state = { entries: [], flags: {}, role: "", category: "", query: "", limit: 200, live: false, stories: [] };
 const $ = s => document.querySelector(s);
 const main = $("#main");
 const layer = $("#layer");
@@ -40,7 +40,7 @@ $("#q").value = state.query;
   } catch (e) {
     console.warn("Showing saved words; live list unavailable.", e);
   }
-  state.flags = await loadFeatureFlags();
+  [state.flags, state.stories] = await Promise.all([loadFeatureFlags(), loadStories()]);
   route();
 })();
 
@@ -74,15 +74,19 @@ function route() {
   const path = location.pathname.replace(/\/index\.html$/, "/");
   const staff = can.view(state.role);
   $("[data-nav=learn]").hidden = !isOn(state.flags, "flashcards", staff);
+  $("[data-nav=stories]").hidden = !state.stories.length;
+  const storyMatch = path.match(/^\/s\/([^/]+)/);
   const word = path.match(/^\/w\/([^/]+)/);
   if (path === "/numbers") state.category = "Numbers";
-  const page = word ? "home" : path === "/about" ? "about" : path === "/contribute" ? "contribute" : path === "/learn" ? "learn" : "home";
+  const page = storyMatch || path === "/stories" ? "stories" : word ? "home" : path === "/about" ? "about" : path === "/contribute" ? "contribute" : path === "/learn" ? "learn" : "home";
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("#hero").hidden = page !== "home";
-  if (page === "about") renderAbout();
+  if (page === "stories") { stopStory(); storyMatch ? renderStory(decodeURIComponent(storyMatch[1])) : renderStories(); }
+  else if (page === "about") renderAbout();
   else if (page === "contribute") renderContribute();
   else if (page === "learn" && isOn(state.flags, "flashcards", staff)) renderLearn();
   else renderHome();
+  if (page !== "stories") stopStory();
   if (word) openEntry(decodeURIComponent(word[1])); else closeSheet(false);
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
 }
@@ -370,6 +374,85 @@ function setMeta(e) {
     });
     document.head.append(s);
   }
+}
+
+/* ---------- Stories ---------- */
+
+const storyPlayer = new Audio();
+let storyRun = null;
+function stopStory() { storyRun = null; storyPlayer.pause(); }
+
+function renderStories() {
+  document.title = `Stories | ${SITE.name}`;
+  main.replaceChildren(h("article", { class: "page wide" },
+    h("h2", {}, "Stories"),
+    h("p", {}, "Listen to stories, proverbs and songs in Ezechime Énuani. Each line lights up as it is spoken, with the English beneath."),
+    state.stories.length ? h("div", { class: "story-cards" }, state.stories.map(st => {
+      const secs = (st.lines || []).reduce((t, l) => t + (l.durationSec || 0), 0);
+      return h("a", { class: "panel story-card", href: `/s/${encodeURIComponent(st.ref || st.id)}`, "data-link": true },
+        h("span", { class: "story-kind" }, st.kind || "Story"),
+        h("span", { class: "story-title" }, st.title),
+        st.summary ? h("span", { class: "story-sum" }, st.summary) : null,
+        h("span", { class: "story-meta" }, `${(st.lines || []).length} lines`, secs ? `, about ${Math.max(1, Math.round(secs / 60))} min` : "", st.speaker ? `. Told by ${st.speaker}` : ""));
+    })) : h("div", { class: "panel empty" }, h("strong", {}, "Stories are coming"), h("p", {}, "The first recordings are being made."))));
+}
+
+function linkWords(text) {
+  const index = new Map();
+  state.entries.forEach(e => { if (!/\s/.test(e.term.trim())) index.set(plain(e.term), e); });
+  return text.split(/(\s+)/).map(tok => {
+    const key = plain(tok.replace(/[.,!?;:“”"'()]/g, ""));
+    const e = key && index.get(key);
+    return e ? h("a", { class: "story-word", href: `/w/${encodeURIComponent(e.ref || e.id)}`, "data-link": true, title: e.meaning }, tok) : tok;
+  });
+}
+
+function renderStory(ref) {
+  const st = state.stories.find(x => x.ref === ref || x.id === ref);
+  if (!st) { main.replaceChildren(h("article", { class: "page" }, h("h2", {}, "Story not found"), h("p", {}, h("a", { href: "/stories", "data-link": true }, "See all stories")))); return; }
+  document.title = `${st.title} | ${SITE.name}`;
+  const lines = st.lines || [];
+  let showEn = true;
+  const rows = lines.map((l, i) => h("li", { class: "story-line", "data-i": i },
+    h("button", { class: "line-play", type: "button", "aria-label": `Play line ${i + 1}`, disabled: !l.clipId, svg: ICONS.play, onclick: () => play(i) }),
+    h("div", {}, h("p", { class: "line-ig", lang: "ig" }, linkWords(l.text)), h("p", { class: "line-en" }, l.translation))));
+  const list = h("ol", { class: "story-lines" }, rows);
+  const playAll = h("button", { class: "btn", type: "button" }, h("span", { svg: ICONS.play }), "Play the story");
+  const enToggle = h("button", { class: "btn secondary", type: "button", "aria-pressed": "true" }, "Hide English");
+  enToggle.addEventListener("click", () => { showEn = !showEn; list.classList.toggle("no-en", !showEn); enToggle.textContent = showEn ? "Hide English" : "Show English"; enToggle.setAttribute("aria-pressed", String(showEn)); });
+
+  function mark(i) {
+    rows.forEach((r, j) => r.classList.toggle("is-current", j === i));
+    if (i != null) rows[i]?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+  }
+  async function play(i) {
+    const run = storyRun = {};
+    playAll.replaceChildren(h("span", { svg: ICONS.pause }), "Pause");
+    for (let k = i; k < lines.length; k++) {
+      if (storyRun !== run) return;
+      if (!lines[k].clipId) continue;
+      mark(k);
+      try {
+        storyPlayer.src = await audioUrl(lines[k].clipId);
+        await storyPlayer.play();
+        await new Promise((res, rej) => { storyPlayer.onended = res; storyPlayer.onerror = rej; storyPlayer.onpause = () => { if (storyRun !== run) res(); }; });
+      } catch { toast("A line could not be played. Check your connection."); break; }
+    }
+    if (storyRun === run) { storyRun = null; mark(null); }
+    playAll.replaceChildren(h("span", { svg: ICONS.play }), "Play the story");
+  }
+  playAll.addEventListener("click", () => { if (storyRun) { stopStory(); mark(null); playAll.replaceChildren(h("span", { svg: ICONS.play }), "Play the story"); } else play(0); });
+
+  main.replaceChildren(h("article", { class: "page wide" },
+    h("p", { class: "story-back" }, h("a", { href: "/stories", "data-link": true }, "All stories")),
+    h("span", { class: "story-kind" }, st.kind || "Story"),
+    h("h2", {}, st.title),
+    st.summary ? h("p", { class: "story-summary" }, st.summary) : null,
+    h("p", { class: "story-meta" }, [st.speaker ? `Told by ${st.speaker}` : "", st.village ? `, ${st.village}` : "", st.ref ? `. ${st.ref}` : ""].join("")),
+    h("div", { class: "sheet-actions story-controls" }, playAll, enToggle,
+      h("button", { class: "btn quiet", type: "button", onclick: () => share(st.title, `${SITE.url}/s/${st.ref || st.id}`, "Story link copied") }, h("span", { svg: ICONS.share }), "Share")),
+    h("div", { class: "panel" }, list),
+    h("p", { class: "hint story-tip" }, "Tap a line to hear it. Underlined words open in the dictionary.")));
 }
 
 /* ---------- About ---------- */
