@@ -298,6 +298,36 @@ footer { border-top: 1px solid var(--line-soft); background: var(--paper); }
   .textsize-menu { position: fixed; left: 12px; right: 12px; top: 64px; width: auto; }
 }
 
+/* ---------- Special-letter keypad ---------- */
+.charpad { border: 1.5px solid var(--line); border-radius: var(--r-md); background: var(--mist); }
+.charpad-toggle { width: 100%; text-align: left; border: 0; background: none; padding: 12px 14px; font-weight: 700; font-size: 1rem; color: var(--indigo-deep); }
+.charpad-toggle::after { content: "＋"; float: right; }
+.charpad-toggle[aria-expanded="true"]::after { content: "−"; }
+.charpad-body { padding: 0 14px 12px; display: grid; gap: 10px; }
+.charpad-row { display: grid; gap: 6px; }
+.charpad-label { font-size: .875rem; font-weight: 600; color: var(--muted); }
+.charpad-keys { display: flex; flex-wrap: wrap; gap: 6px; }
+.charpad-key {
+  min-width: 46px; height: 46px; padding: 0 8px; border: 1.5px solid var(--line); border-radius: var(--r-sm);
+  background: var(--paper); font: 700 1.3rem var(--serif); color: var(--ink);
+}
+.charpad-key.tone { font-size: 1.1rem; min-width: 56px; }
+.charpad-key:active { background: var(--indigo-tint); border-color: var(--indigo); }
+.charpad-note { margin: 0; font-size: .9rem; color: var(--muted); }
+
+/* ---------- Numbers table ---------- */
+.numbers { width: 100%; border-collapse: collapse; }
+.numbers th { text-align: left; padding: 12px 22px; font-size: .95rem; font-weight: 700; color: var(--muted); border-bottom: 1px solid var(--line); }
+.numbers td { padding: 14px 22px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.numbers tr:last-child td { border-bottom: 0; }
+.numbers .n-word a { font: 700 1.5rem/1.2 var(--serif); color: var(--ink); text-decoration: none; }
+.numbers .n-word a:hover { text-decoration: underline; }
+.numbers .n-en { color: var(--ink-2); font-size: 1.05rem; }
+.numbers .n-num { text-align: right; font: 700 2rem/1 var(--serif); color: var(--indigo-deep); font-variant-numeric: tabular-nums; width: 1%; white-space: nowrap; }
+.numbers th:last-child { text-align: right; }
+.numbers .n-play { width: 1%; }
+@media (max-width: 640px) { .numbers th, .numbers td { padding: 12px 14px; } .numbers .n-en { font-size: .95rem; } }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60;

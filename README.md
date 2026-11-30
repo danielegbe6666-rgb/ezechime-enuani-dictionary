@@ -24,6 +24,6 @@ Vercel deploys the `main` branch. It is a static site with no build step; `verce
 
 ## Licence
 
-Words and meanings: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Recordings belong to the speakers who gave them with consent and are shared on the same terms unless marked otherwise. Material marked "community only" is not public.
+Words and meanings: [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Recordings belong to the speakers who gave them with consent and are shared on the same terms unless marked otherwise. Material marked "community only" is not public.
 
 Never put service account keys or private credentials in this repository. The Firebase web settings in `assets/config.js` are public by design.

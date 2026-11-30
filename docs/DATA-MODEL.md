@@ -25,7 +25,7 @@ Older words may have a random document id instead of their `ref`; the `ref` fiel
 
 ## Recordings: `audio/{clipId}` and `private_audio/{clipId}`
 
-`data` is the WAV file encoded as base64. Decode it to get a standard `.wav` file. `consent: true` records that the speaker agreed to archiving and sharing under CC BY 4.0.
+`data` is the WAV file encoded as base64. Decode it to get a standard `.wav` file. `consent: true` records that the speaker agreed to archiving and sharing under CC BY-NC 4.0.
 
 ## Other collections
 

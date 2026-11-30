@@ -1,10 +1,10 @@
 // Offline support. App files are cached on install; pages and data use network first,
 // falling back to the cache, so the dictionary keeps working without signal.
-const VERSION = "ezd-v2.2.0";
+const VERSION = "ezd-v2.3.0";
 const CORE = [
   "/", "/index.html", "/admin.html", "/manifest.webmanifest", "/icon.svg", "/icon-maskable.svg",
   "/assets/styles.css", "/assets/admin.css", "/assets/config.js", "/assets/core.js", "/assets/features.js",
-  "/assets/app.js", "/assets/admin.js", "/assets/recorder.js", "/assets/textsize.js", "/data/seed-entries.json"
+  "/assets/app.js", "/assets/admin.js", "/assets/recorder.js", "/assets/textsize.js", "/assets/charpad.js", "/data/seed-entries.json"
 ];
 const LIBS = [
   "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js",

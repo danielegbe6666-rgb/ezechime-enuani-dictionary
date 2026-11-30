@@ -8,6 +8,7 @@ import {
 import { isOn } from "./features.js";
 import { SITE } from "./config.js";
 import { mountTextSize } from "./textsize.js";
+import { charPad } from "./charpad.js";
 mountTextSize(document.getElementById("textsize"));
 
 const state = { entries: [], flags: {}, role: "", category: "", query: "", limit: 200, live: false };
@@ -74,6 +75,7 @@ function route() {
   const staff = can.view(state.role);
   $("[data-nav=learn]").hidden = !isOn(state.flags, "flashcards", staff);
   const word = path.match(/^\/w\/([^/]+)/);
+  if (path === "/numbers") state.category = "Numbers";
   const page = word ? "home" : path === "/about" ? "about" : path === "/contribute" ? "contribute" : path === "/learn" ? "learn" : "home";
   document.querySelectorAll("[data-nav]").forEach(a => a.dataset.nav === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   $("#hero").hidden = page !== "home";
@@ -147,6 +149,10 @@ function renderHome() {
 
   const aside = [];
   if (isOn(state.flags, "word-of-day", staff)) aside.push(wordOfDay());
+  if (counts["Numbers"] && state.category !== "Numbers") aside.push(h("section", { class: "panel card" },
+    h("h3", {}, "Count in Énuani"),
+    h("p", {}, `See all ${counts["Numbers"]} numbers in order, with each word beside its figure.`),
+    h("div", { class: "wotd-actions" }, h("button", { class: "btn secondary", type: "button", onclick: () => { state.category = "Numbers"; renderHome(); document.getElementById("list")?.scrollIntoView({ behavior: "smooth" }); } }, "Show the numbers"))));
   aside.push(h("section", { class: "panel card" },
     h("h3", {}, "Know a word we are missing?"),
     h("p", {}, "Send it in. The editors check every word before it is published, and credit you."),
@@ -182,6 +188,7 @@ function renderList() {
       h("a", { class: "btn secondary", href: "/contribute" + (state.query ? "?word=" + encodeURIComponent(state.query) : ""), "data-link": true }, "Contribute this word")));
     return;
   }
+  if (state.category === "Numbers" && !state.query) { box.replaceChildren(head, numbersTable(list)); return; }
   const nodes = [head];
   let letter = null, ul = null;
   const grouped = !state.query;
@@ -199,6 +206,19 @@ function renderList() {
     nodes.push(h("div", { class: "empty" }, h("button", { class: "btn secondary", type: "button", onclick: () => { state.limit += 300; renderList(); } }, `Show ${Math.min(300, list.length - shown.length)} more`)));
   }
   box.replaceChildren(...nodes);
+}
+
+const numValue = e => { const n = parseFloat(String(e.number ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : Infinity; };
+
+function numbersTable(list) {
+  const sorted = [...list].sort((a, b) => numValue(a) - numValue(b) || compareEntries(a, b));
+  return h("table", { class: "numbers" },
+    h("thead", {}, h("tr", {}, h("th", {}, "Énuani"), h("th", {}, "English"), h("th", { class: "n-play" }, h("span", { class: "visually-hidden" }, "Sound")), h("th", {}, "Number"))),
+    h("tbody", {}, sorted.map(e => h("tr", {},
+      h("td", { class: "n-word", lang: "ig" }, h("a", { href: `/w/${encodeURIComponent(e.ref || e.id)}`, "data-link": true }, e.term)),
+      h("td", { class: "n-en" }, e.meaning),
+      h("td", { class: "n-play" }, e.audio.length ? playButton(e.audio[0], `Play ${e.term}`) : null),
+      h("td", { class: "n-num" }, e.number ?? "")))));
 }
 
 function row(e) {
@@ -264,6 +284,7 @@ function openEntry(ref) {
 
   const facts = [
     ["Category", e.category],
+    e.number != null && e.number !== "" ? ["Number", String(e.number)] : null,
     e.tone ? ["Tone", e.tone] : null,
     isName && e.gender ? ["Gender", { M: "Male", F: "Female", U: "Unisex" }[String(e.gender).toUpperCase()[0]] || e.gender] : null,
     isName && e.shortName ? ["Short form", e.shortName] : null,
@@ -378,7 +399,7 @@ function renderAbout() {
     h("p", {}, "Every word has a permanent reference number, such as EZ-0001, and its own web address. Open any word and choose Cite this word for a ready-made citation. To cite the whole dictionary:"),
     h("div", { class: "panel" }, h("p", { class: "cite-text" }, `${SITE.compilerCitation} (Comp.). (${SITE.founded}–). ${SITE.name}. ${SITE.url}`)),
     h("h3", { id: "licence" }, "Reuse and licence"),
-    h("p", {}, "Words and meanings are shared under the Creative Commons Attribution 4.0 licence (CC BY 4.0). You may copy, adapt and share them, including commercially, as long as you credit the dictionary. Recordings belong to the speakers who gave them with consent, and are shared on the same terms unless marked otherwise. Some culturally sensitive material is kept for the community only."),
+    h("p", {}, "Words and meanings are shared under the Creative Commons Attribution-NonCommercial 4.0 licence (CC BY-NC 4.0). Schools, researchers, families and anyone else may copy, adapt and share them for non-commercial purposes, as long as they credit the dictionary and its compiler. Commercial use, including by companies building products or AI systems, needs written permission from the compiler. Recordings belong to the speakers who gave them with consent, and are shared on the same terms unless marked otherwise. Some culturally sensitive material is kept for the community only."),
     h("div", { class: "sheet-actions" },
       h("button", { class: "btn secondary", type: "button", onclick: downloadCsv }, h("span", { svg: ICONS.download }), "Download all words (CSV)"),
       h("a", { class: "btn quiet", href: SITE.licenceUrl, rel: "license" }, "Read the licence")),
@@ -388,7 +409,7 @@ function renderAbout() {
 }
 
 function downloadCsv() {
-  const cols = ["ref", "term", "standardForm", "variants", "partOfSpeech", "meaning", "category", "tone", "notes"];
+  const cols = ["ref", "term", "standardForm", "variants", "partOfSpeech", "meaning", "category", "number", "tone", "notes"];
   const esc = v => `"${String(Array.isArray(v) ? v.join("; ") : v ?? "").replace(/"/g, '""')}"`;
   const rows = [cols.join(","), ...[...state.entries].sort(compareEntries).map(e => cols.map(c => esc(e[c])).join(","))];
   const blob = new Blob(["﻿" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -407,6 +428,7 @@ function renderContribute() {
   const form = h("form", { class: "form-grid two", novalidate: true },
     h("div", { class: "field" }, h("label", { for: "c-word" }, "Énuani word or phrase"),
       h("input", { id: "c-word", name: "word", required: true, maxlength: 100, lang: "ig", value: correcting?.term || p.get("word") || "" })),
+    h("div", { class: "field span-2" }, charPad({ compact: true })),
     h("div", { class: "field" }, h("label", { for: "c-meaning" }, "Meaning in English"),
       h("input", { id: "c-meaning", name: "meaning", required: true, maxlength: 500, value: correcting?.meaning || "" })),
     h("div", { class: "field" }, h("label", { for: "c-cat" }, "Category"),
@@ -420,7 +442,7 @@ function renderContribute() {
     h("div", { class: "field" }, h("label", { for: "c-name" }, "Your name"), h("span", { class: "hint" }, "Optional. Shown as credit if the word is published."),
       h("input", { id: "c-name", name: "contributorName", maxlength: 100, autocomplete: "name" })),
     h("div", { class: "field span-2" }, h("label", { class: "check" }, h("input", { type: "checkbox", name: "consent", required: true }),
-      h("span", {}, "I agree that this word may be published in the dictionary and shared under CC BY 4.0, with credit."))),
+      h("span", {}, "I agree that this word may be published in the dictionary and shared under CC BY-NC 4.0 (free non-commercial use, with credit)."))),
     h("div", { class: "span-2" }, submit, status)
   );
   form.addEventListener("submit", async ev => {
@@ -435,7 +457,7 @@ function renderContribute() {
       if (!auth.currentUser) await signInAnonymously(auth);
       await addDoc(collection(db, "suggestions"), {
         kind: correcting ? "correction" : "new", entryRef: correcting?.ref || "",
-        word: val("word"), meaning: val("meaning"), category: val("category"), notes: val("notes"),
+        word: val("word").normalize("NFC"), meaning: val("meaning"), category: val("category"), notes: val("notes"),
         village: val("village"), contributorName: val("contributorName"), consent: true,
         status: "pending", createdAt: serverTimestamp(), createdBy: auth.currentUser.uid
       });

@@ -22,7 +22,7 @@ export const SITE = {
   place: "Onicha-Ugbo, Aniocha North, Delta State, Nigeria",
   variety: "Ezechime",
   languageTag: "ig-x-ezechime",
-  licence: "CC BY 4.0",
-  licenceUrl: "https://creativecommons.org/licenses/by/4.0/",
+  licence: "CC BY-NC 4.0",
+  licenceUrl: "https://creativecommons.org/licenses/by-nc/4.0/",
   founded: 2026
 };
