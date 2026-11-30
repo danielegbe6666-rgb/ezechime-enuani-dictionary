@@ -14,6 +14,8 @@ import {
 import { FEATURES, metrics } from "./features.js";
 import { startRecording, blobToBase64, MAX_SECONDS } from "./recorder.js";
 import { SITE, OWNER_EMAIL } from "./config.js";
+import { mountTextSize } from "./textsize.js";
+mountTextSize(document.getElementById("textsize"));
 
 const $ = s => document.querySelector(s);
 const app = $("#app"), layer = $("#layer"), who = $("#who");

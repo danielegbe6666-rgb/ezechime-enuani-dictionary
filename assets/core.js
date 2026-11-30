@@ -164,6 +164,7 @@ export function citations(e, today = new Date()) {
   const url = entryUrl(e);
   const id = e.ref ? ` (entry ${e.ref})` : "";
   return [
+    ["Credit", `${e.term} — ${SITE.name}, compiled by ${SITE.compiler}. ${url}`],
     ["APA", `${SITE.compilerCitation} (Comp.). (${year}). ${e.term}${id}. In ${SITE.name}. ${url}`],
     ["MLA", `"${e.term}." ${SITE.name}, compiled by ${SITE.compiler}, ${year}, ${url}. Accessed ${accessed}.`],
     ["Plain", `${e.term} — "${e.meaning}". ${SITE.name}${e.ref ? ", " + e.ref : ""}. ${url}`]

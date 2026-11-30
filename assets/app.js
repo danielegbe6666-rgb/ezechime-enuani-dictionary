@@ -7,6 +7,8 @@ import {
 } from "./core.js";
 import { isOn } from "./features.js";
 import { SITE } from "./config.js";
+import { mountTextSize } from "./textsize.js";
+mountTextSize(document.getElementById("textsize"));
 
 const state = { entries: [], flags: {}, role: "", category: "", query: "", limit: 200, live: false };
 const $ = s => document.querySelector(s);
@@ -27,6 +29,7 @@ state.query = params.get("q") || "";
 $("#q").value = state.query;
 
 (async function boot() {
+  await null; // let the rest of this module finish loading before the first draw
   const cached = readCache();
   state.entries = cached ? cached.entries : await loadSeed();
   route();
