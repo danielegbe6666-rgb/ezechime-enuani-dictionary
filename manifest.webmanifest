@@ -1,1 +1,15 @@
-{"name":"Ezechime Énuani Dictionary","short_name":"Énuani Dictionary","description":"The language of Aniocha North, Delta State, Nigeria.","start_url":"./","scope":"./","display":"standalone","background_color":"#fff9ec","theme_color":"#123b35","icons":[{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
+{
+  "name": "Ezechime Énuani Dictionary",
+  "short_name": "Énuani",
+  "description": "A living dictionary of Ezechime Énuani, Aniocha North, Delta State, Nigeria.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f4f8",
+  "theme_color": "#232c6e",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

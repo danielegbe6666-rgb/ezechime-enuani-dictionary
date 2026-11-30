@@ -1,0 +1,611 @@
+{
+ "about": "Built-in seed entries of the Ezechime Énuani Dictionary, compiled by Ndudi Daniel Egbe (Alex). Spelling preserved exactly as supplied. Licence: CC BY 4.0.",
+ "version": 1,
+ "entries": [
+  {
+   "ref": "EZ-0001",
+   "term": "Nnãdí",
+   "meaning": "Father",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0002",
+   "term": "Nné",
+   "meaning": "Mother",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0003",
+   "term": "Nwāndu",
+   "meaning": "Small child",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0004",
+   "term": "Nwā",
+   "meaning": "Child",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0005",
+   "term": "Nwānné",
+   "meaning": "Relative",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0006",
+   "term": "Nwunyê",
+   "meaning": "Married wife",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0007",
+   "term": "Nwū nyém",
+   "meaning": "My wife",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0008",
+   "term": "Dì",
+   "meaning": "Husband",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0009",
+   "term": "Dìm",
+   "meaning": "My husband",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0010",
+   "term": "Nwā okéi",
+   "meaning": "Son",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0011",
+   "term": "Nwām okéi",
+   "meaning": "My son",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0012",
+   "term": "Nwā okpoho",
+   "meaning": "Female child; daughter",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0013",
+   "term": "Nwām okpoho",
+   "meaning": "My daughter",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0014",
+   "term": "Nwānné-m okéi",
+   "meaning": "Brother",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0015",
+   "term": "Nwānné-m okpoho",
+   "meaning": "Sister",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0016",
+   "term": "Nnädim-shinné",
+   "meaning": "Grandfather",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0017",
+   "term": "Nném-shinné",
+   "meaning": "Grandmother",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0018",
+   "term": "Nwānné nném",
+   "meaning": "Maternal relatives",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0019",
+   "term": "Nwānné Nnãdim",
+   "meaning": "Paternal relatives",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0020",
+   "term": "Ògō",
+   "meaning": "In-law",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0021",
+   "term": "Umunné Nnädim",
+   "meaning": "Uncle; male relative",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0022",
+   "term": "Umunné Nném",
+   "meaning": "Aunty; female relative",
+   "category": "Family",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0023",
+   "term": "Inyémé",
+   "meaning": "Wives",
+   "category": "Family"
+  },
+  {
+   "ref": "EZ-0024",
+   "term": "Nwãtã-nwãgbōh",
+   "meaning": "Young girl",
+   "category": "People"
+  },
+  {
+   "ref": "EZ-0025",
+   "term": "Okpoho Õba",
+   "meaning": "Adult female",
+   "category": "People",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0026",
+   "term": "Ègèdī Okpoho",
+   "meaning": "Elderly woman",
+   "category": "People",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0027",
+   "term": "Nwa ada",
+   "meaning": "First female daughter",
+   "category": "People",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0028",
+   "term": "Nwata-okolobià",
+   "meaning": "Young man",
+   "category": "People"
+  },
+  {
+   "ref": "EZ-0029",
+   "term": "Okéi Ōba",
+   "meaning": "Adult man",
+   "category": "People",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0030",
+   "term": "Ègèdi okéi",
+   "meaning": "Elderly man",
+   "category": "People",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0031",
+   "term": "Ōkpā",
+   "meaning": "Cockerel",
+   "category": "Animals"
+  },
+  {
+   "ref": "EZ-0032",
+   "term": "Nnéku",
+   "meaning": "Hen",
+   "category": "Animals"
+  },
+  {
+   "ref": "EZ-0033",
+   "term": "Éfî",
+   "meaning": "Cow",
+   "category": "Animals"
+  },
+  {
+   "ref": "EZ-0034",
+   "term": "Éwü",
+   "meaning": "Goat",
+   "category": "Animals"
+  },
+  {
+   "ref": "EZ-0035",
+   "term": "Ēgēdî Éwu",
+   "meaning": "Nanny goat",
+   "category": "Animals",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0036",
+   "term": "Èsèsèkolo Éwü",
+   "meaning": "Young goat",
+   "category": "Animals",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0037",
+   "term": "Mmkpî",
+   "meaning": "He-goat",
+   "category": "Animals"
+  },
+  {
+   "ref": "EZ-0038",
+   "term": "Àtülü",
+   "meaning": "Sheep",
+   "category": "Animals"
+  },
+  {
+   "ref": "EZ-0039",
+   "term": "Ūkonì",
+   "meaning": "Kitchen",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0040",
+   "term": "Ositè",
+   "meaning": "Three-legged iron fire brazier",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0041",
+   "term": "Ngbâ",
+   "meaning": "Mud stove",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0042",
+   "term": "Itè",
+   "meaning": "Pot",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0043",
+   "term": "Ōkū",
+   "meaning": "Fire",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0044",
+   "term": "Àfèllè",
+   "meaning": "Plate",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0045",
+   "term": "Nntū",
+   "meaning": "Ashes",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0046",
+   "term": "Ànwūlū",
+   "meaning": "Smoke",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0047",
+   "term": "Ojoko Ōkū",
+   "meaning": "Heated flame",
+   "category": "Household",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0048",
+   "term": "Mma éku",
+   "meaning": "Knife",
+   "category": "Household",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0049",
+   "term": "Nnü",
+   "meaning": "Salt",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0050",
+   "term": "Osê",
+   "meaning": "Pepper",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0051",
+   "term": "Ákáodo",
+   "meaning": "Pestle",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0052",
+   "term": "Ôdô",
+   "meaning": "Mortar",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0053",
+   "term": "Mkpōdü",
+   "meaning": "Meat-smoking basket",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0054",
+   "term": "Ozîozî",
+   "meaning": "Soup-scooping spoon",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0055",
+   "term": "Mmkpîrlî îté",
+   "meaning": "Wooden grinding bowl",
+   "category": "Household",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0056",
+   "term": "Ngèjî",
+   "meaning": "Spoon",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0057",
+   "term": "Àkpàtà",
+   "meaning": "Storage cabinet",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0058",
+   "term": "Ugodī",
+   "meaning": "Padlock and keys",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0059",
+   "term": "Nkpisi",
+   "meaning": "Key",
+   "category": "Household"
+  },
+  {
+   "ref": "EZ-0060",
+   "term": "Ōgēdē Ntiti",
+   "meaning": "Banana",
+   "category": "Food",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0061",
+   "term": "Ōgēdē Ijókó",
+   "meaning": "Plantain",
+   "category": "Food",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0062",
+   "term": "Āfufā",
+   "meaning": "Garden egg",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0063",
+   "term": "Ukpété",
+   "meaning": "Sugar cane",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0064",
+   "term": "Ōnyi ōzō",
+   "meaning": "Burgundy sugarcane",
+   "category": "Food",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0065",
+   "term": "Kākāndā",
+   "meaning": "Yellow-skin sugarcane",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0066",
+   "term": "Àpàpà",
+   "meaning": "Groundnut",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0067",
+   "term": "Ubé",
+   "meaning": "Pear",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0068",
+   "term": "Ofî",
+   "meaning": "Pumpkin",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0069",
+   "term": "Ōkā",
+   "meaning": "Corn",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0070",
+   "term": "Mmimi",
+   "meaning": "Pepperfruit",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0071",
+   "term": "Àkù Oyibo",
+   "meaning": "Coconut",
+   "category": "Food",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0072",
+   "term": "Àkàsi",
+   "meaning": "Cocoyam",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0073",
+   "term": "Àkàsi-Itê",
+   "meaning": "A particular cocoyam species used for local soup",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0074",
+   "term": "Ōkwurlu",
+   "meaning": "Okro",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0075",
+   "term": "Àkpü",
+   "meaning": "Cassava",
+   "category": "Food"
+  },
+  {
+   "ref": "EZ-0076",
+   "term": "Âfiâ",
+   "meaning": "Market",
+   "category": "Market days"
+  },
+  {
+   "ref": "EZ-0077",
+   "term": "Ékê",
+   "meaning": "First market day",
+   "category": "Market days"
+  },
+  {
+   "ref": "EZ-0078",
+   "term": "Orlié",
+   "meaning": "Second market day",
+   "category": "Market days"
+  },
+  {
+   "ref": "EZ-0079",
+   "term": "Āfor",
+   "meaning": "Third market day",
+   "category": "Market days"
+  },
+  {
+   "ref": "EZ-0080",
+   "term": "Nkwō",
+   "meaning": "Fourth market day",
+   "category": "Market days"
+  },
+  {
+   "ref": "EZ-0081",
+   "term": "Ütütü",
+   "meaning": "The entire morning period",
+   "category": "Time"
+  },
+  {
+   "ref": "EZ-0082",
+   "term": "Chi-ofufo",
+   "meaning": "Daybreak",
+   "category": "Time"
+  },
+  {
+   "ref": "EZ-0083",
+   "term": "Uhulu-chi",
+   "meaning": "Evening",
+   "category": "Time"
+  },
+  {
+   "ref": "EZ-0084",
+   "term": "Ànyàsi",
+   "meaning": "Evening; interchangeable with Uhulu-chi",
+   "category": "Time"
+  },
+  {
+   "ref": "EZ-0085",
+   "term": "Îfê",
+   "meaning": "Moon",
+   "category": "Nature"
+  },
+  {
+   "ref": "EZ-0086",
+   "term": "Ōnwà",
+   "meaning": "Moon; interchangeable with Îfê",
+   "category": "Nature"
+  },
+  {
+   "ref": "EZ-0087",
+   "term": "È bā hā nā, nnüā",
+   "meaning": "Are you back? Welcome.",
+   "category": "Greetings",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0088",
+   "term": "Ünü ā bā hā nā, nnüā nüo",
+   "meaning": "Are you people back? Welcome.",
+   "category": "Greetings",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0089",
+   "term": "Afam bū",
+   "meaning": "My name is",
+   "category": "Introductions",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0090",
+   "term": "I lrie ne nni",
+   "meaning": "Have you eaten?",
+   "category": "Greetings",
+   "partOfSpeech": "phrase"
+  },
+  {
+   "ref": "EZ-0091",
+   "term": "Nntütü",
+   "meaning": "Hair",
+   "category": "Body"
+  },
+  {
+   "ref": "EZ-0092",
+   "term": "Isî",
+   "meaning": "Head",
+   "category": "Body"
+  },
+  {
+   "ref": "EZ-0093",
+   "term": "Nntî",
+   "meaning": "Ear",
+   "category": "Body"
+  },
+  {
+   "ref": "EZ-0094",
+   "term": "Immî",
+   "meaning": "Nose",
+   "category": "Body"
+  },
+  {
+   "ref": "EZ-0095",
+   "term": "Ndudilim",
+   "meaning": "Let me live long; let my life be spared.",
+   "category": "Native Human Names",
+   "partOfSpeech": "name",
+   "gender": "M",
+   "shortName": "Ndudi",
+   "originalPurpose": "A pleading or supplication for the preservation of life.",
+   "culturalExplanation": "The name expresses a plea for long life and protection from premature death. It is an appeal that one's life should be spared.",
+   "englishMeaning": "Let me live long; let my life be spared."
+  }
+ ]
+}

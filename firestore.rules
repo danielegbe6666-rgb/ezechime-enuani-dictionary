@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Security rules for the Ezechime Énuani Dictionary.
+// Publish in the Firebase console: Firestore Database > Rules, paste this file, Publish.
+// Roles live in /roles/{email}: admin, editor, reviewer, recorder.
+// The founding administrator below always has full access.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function email() { return request.auth.token.email.lower(); }
+    function isOwner() { return signedIn() && ('email' in request.auth.token) && email() == 'danielegbe6666@gmail.com'; }
+    function rolePath() { return /databases/$(database)/documents/roles/$(email()); }
+    function hasRole(roles) {
+      return signedIn() && ('email' in request.auth.token) && request.auth.token.email_verified == true
+        && exists(rolePath()) && get(rolePath()).data.role in roles;
+    }
+    function isAdmin() { return isOwner() || hasRole(['admin']); }
+    function isEditor() { return isAdmin() || hasRole(['editor']); }
+    function isRecorder() { return isEditor() || hasRole(['recorder']); }
+    function isStaff() { return isRecorder() || hasRole(['reviewer']); }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function str(v, max) { return v is string && v.size() <= max; }
+
+    // Public words: anyone may read; editors write; only administrators delete.
+    match /entries/{id} {
+      allow read: if true;
+      allow create: if isEditor() && str(request.resource.data.term, 120) && str(request.resource.data.meaning, 1000);
+      allow update: if isEditor() || (isRecorder() && onlyChanges(['audio', 'updatedAt', 'updatedBy']));
+      allow delete: if isAdmin();
+    }
+
+    // Community-only words: the team only.
+    match /private_entries/{id} {
+      allow read: if isStaff();
+      allow create, update: if isEditor() || (isRecorder() && resource != null && onlyChanges(['audio', 'updatedAt', 'updatedBy']));
+      allow delete: if isAdmin();
+    }
+
+    // Recordings (WAV stored as base64, under 1 MB per clip).
+    match /audio/{id} {
+      allow read: if true;
+      allow create: if isRecorder() && request.resource.data.data is string && request.resource.data.data.size() < 950000
+        && request.resource.data.consent == true;
+      allow delete: if isEditor();
+    }
+    match /private_audio/{id} {
+      allow read: if isStaff();
+      allow create: if isRecorder() && request.resource.data.data is string && request.resource.data.data.size() < 950000
+        && request.resource.data.consent == true;
+      allow delete: if isEditor();
+    }
+
+    // Suggestions from the public: anyone signed in (anonymously is fine) may send one.
+    match /suggestions/{id} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['kind', 'entryRef', 'word', 'meaning', 'category', 'notes', 'village', 'contributorName', 'consent', 'status', 'createdAt', 'createdBy'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdBy == request.auth.uid
+        && str(request.resource.data.word, 100) && str(request.resource.data.meaning, 500)
+        && str(request.resource.data.get('notes', ''), 1000);
+      allow read, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Feature switches and site settings: public read, administrators write.
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Reference-number counter.
+    match /meta/{id} {
+      allow read: if isStaff();
+      allow write: if isEditor();
+    }
+
+    // Team roles. A person may read their own role.
+    match /roles/{roleEmail} {
+      allow read: if isAdmin() || (signedIn() && ('email' in request.auth.token) && email() == roleEmail);
+      allow write: if isAdmin();
+    }
+
+    // Activity log: the team adds, administrators read, nobody edits or deletes.
+    match /audit/{id} {
+      allow create: if isStaff() && request.resource.data.actor == email();
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+  }
+}
