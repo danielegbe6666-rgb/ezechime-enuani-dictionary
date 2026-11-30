@@ -279,7 +279,6 @@ function openEntry(ref) {
   setMeta(e);
   const isName = e.category === "Native Human Names";
   const forms = [];
-  if (e.standardForm && e.standardForm !== e.term) forms.push(h("span", {}, "Standard spelling ", h("b", { lang: "ig" }, e.standardForm)));
   if (e.variants.length) forms.push(h("span", {}, (forms.length ? ". " : "") + "Also written ", h("b", { lang: "ig" }, e.variants.join(", "))));
 
   const facts = [
@@ -382,18 +381,19 @@ function renderAbout() {
     ["à", "Grave accent", "Low tone"],
     ["ā", "Macron", "Downstep (a high tone sung slightly lower)"],
     ["â", "Circumflex", "Falling tone"],
-    ["ä, ü", "Diaeresis", "Used in some entries where standard Igbo writes a dot below (ụ, ọ, ị). Kept as supplied."],
-    ["ã", "Tilde", "Kept exactly as supplied by the community contributor; meaning to be confirmed."]
+    ["ä, ü", "Two dots above", "Kept exactly as the community writes it. Its sound in Ezechime is being confirmed with speakers."],
+    ["ã", "Tilde", "Kept exactly as the community writes it. Its sound in Ezechime is being confirmed with speakers."],
+    ["r͟l", "Joined r and l", "A single Ezechime sound, written as r and l joined by a line under."]
   ];
   main.replaceChildren(h("article", { class: "page" },
     h("h2", {}, "About the dictionary"),
     h("p", {}, `The ${SITE.name} records the Énuani spoken in Ezechime, Aniocha North, Delta State, Nigeria. Énuani is a dialect of Igbo and the everyday language of the Aniocha and Oshimili areas.`),
     h("p", {}, `It was started and is compiled by ${SITE.compiler} of ${SITE.place}, with words given and checked by members of the community. It is a living record: words, recordings and stories are added as they are collected.`),
     h("h3", { id: "spelling" }, "Spelling guide"),
-    h("p", {}, "Énuani is a tonal language: a word can change meaning with its tone alone. Spellings here are kept exactly as given by the community. Where a standard Igbo (Ọnwụ) spelling is known, it is shown too. Search ignores accents, so you can type a word with or without them."),
-    h("p", {}, "The table shows how each mark is usually read in Igbo writing. How Ezechime uses each mark is being confirmed with speakers, and this guide will be updated."),
+    h("p", {}, "Énuani is a tonal language: a word can change meaning with its tone alone. Every word is written the Ezechime way, exactly as the community speaks and writes it. Search ignores accent marks, so you can type a word with or without them."),
+    h("p", {}, "The marks used in Ezechime writing are listed below. Their sounds are being recorded and confirmed with speakers, and this guide will grow as that work continues."),
     h("div", { class: "panel" }, h("table", { class: "marks" },
-      h("thead", {}, h("tr", {}, h("th", {}, "Mark"), h("th", {}, "Name"), h("th", {}, "Usual meaning in Igbo writing"))),
+      h("thead", {}, h("tr", {}, h("th", {}, "Mark"), h("th", {}, "Name"), h("th", {}, "What it shows"))),
       h("tbody", {}, marks.map(r => h("tr", {}, r.map(c => h("td", {}, c))))))),
     h("h3", { id: "cite" }, "How to cite"),
     h("p", {}, "Every word has a permanent reference number, such as EZ-0001, and its own web address. Open any word and choose Cite this word for a ready-made citation. To cite the whole dictionary:"),
@@ -409,7 +409,7 @@ function renderAbout() {
 }
 
 function downloadCsv() {
-  const cols = ["ref", "term", "standardForm", "variants", "partOfSpeech", "meaning", "category", "number", "tone", "notes"];
+  const cols = ["ref", "term", "variants", "partOfSpeech", "meaning", "category", "number", "tone", "notes"];
   const esc = v => `"${String(Array.isArray(v) ? v.join("; ") : v ?? "").replace(/"/g, '""')}"`;
   const rows = [cols.join(","), ...[...state.entries].sort(compareEntries).map(e => cols.map(c => esc(e[c])).join(","))];
   const blob = new Blob(["﻿" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });

@@ -8,7 +8,6 @@ Written for whoever looks after this archive in 10, 50 or 100 years.
 | --- | --- |
 | `ref` | Permanent reference number, `EZ-` plus four digits. Never reused, never changed. Used in web addresses and citations. |
 | `term` | The word as the Ezechime community writes it. Kept exactly as given. |
-| `standardForm` | The standard Igbo (Ọnwụ orthography) spelling, with dotted vowels, if known. |
 | `variants` | Other spellings in use. |
 | `meaning` | English meaning. |
 | `partOfSpeech` | noun, verb, adjective, adverb, pronoun, numeral, phrase, name, interjection, other. |

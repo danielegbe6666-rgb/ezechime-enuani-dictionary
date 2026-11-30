@@ -236,7 +236,6 @@ function openEditor(entry, fromSuggestion = null) {
   const form = h("form", { class: "form-grid two" },
     input("f-term", "Énuani word, as the community writes it", v("term"), { max: 120, lang: "ig" }),
     input("f-meaning", "English meaning", v("meaning"), { max: 500 }),
-    input("f-standard", "Standard Igbo (Ọnwụ) spelling", v("standardForm"), { max: 120, lang: "ig", hint: "Optional. With dotted vowels, if known." }),
     input("f-variants", "Other spellings", (e.variants || []).join(", "), { max: 300, lang: "ig", hint: "Separate with commas." }),
     h("div", { class: "field" }, h("label", { for: "f-category" }, "Category"), cat, newCat),
     h("div", { class: "field" }, h("label", { for: "f-pos" }, "Part of speech"), pos),
@@ -264,7 +263,6 @@ function openEditor(entry, fromSuggestion = null) {
     if (!val("f-term") || !val("f-meaning") || !category) { status.className = "status-line err"; status.textContent = "Add the word, its English meaning and a category."; return; }
     const data = {
       term: val("f-term").normalize("NFC"), meaning: val("f-meaning"), category,
-      standardForm: val("f-standard").normalize("NFC"),
       variants: val("f-variants").split(",").map(s => s.trim().normalize("NFC")).filter(Boolean),
       partOfSpeech: val("f-pos") || (category === "Native Human Names" ? "name" : ""),
       tone: val("f-tone"), village: val("f-village"), source: val("f-source"),
@@ -767,7 +765,7 @@ async function exportJson(full) {
 }
 
 async function exportCsv() {
-  const cols = ["ref", "term", "standardForm", "variants", "partOfSpeech", "meaning", "category", "number", "tone", "examples", "village", "source", "notes", "culturalExplanation", "visibility", "recordings"];
+  const cols = ["ref", "term", "variants", "partOfSpeech", "meaning", "category", "number", "tone", "examples", "village", "source", "notes", "culturalExplanation", "visibility", "recordings"];
   const esc = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const rows = [cols.join(",")].concat([...S.entries].sort(compareEntries).map(clean).map(e => cols.map(c =>
     esc(c === "variants" ? (e.variants || []).join("; ") : c === "examples" ? (e.examples || []).map(x => `${x.text} = ${x.translation}`).join(" | ") : c === "recordings" ? (e.audio || []).length : e[c])).join(",")));
