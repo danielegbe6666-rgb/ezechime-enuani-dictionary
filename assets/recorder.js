@@ -18,13 +18,9 @@ export async function startRecording({ onTick, onLevel } = {}) {
   // Create and wake the audio engine while we are still inside the tap, or phones keep it asleep (silent).
   const ctx = audioContext();
   ctx.resume?.();
-  let stream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
-  } catch (err) {
-    if (err.name === "NotAllowedError" || err.name === "SecurityError") throw err;
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  }
+  // Use the phone's normal voice settings. Asking Android to switch off echo cancellation or noise
+  // suppression makes some phones (including several Xiaomi/Redmi models) hand over a silent microphone.
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   await ctx.resume?.();
 
   const chunks = [];
@@ -69,6 +65,10 @@ export async function startRecording({ onTick, onLevel } = {}) {
     }
     let out = downsample(pcm, rate, TARGET_RATE);
     const { data, peak, gain } = levelUp(out, TARGET_RATE);
+    if (peak < 0.003) {
+      // The converted copy is silent. Keep the phone's original recording instead, in case the sound is there.
+      return { blob: recorded, durationSec: Math.round(pcm.length / rate * 10) / 10, sampleRate: 0, peak, gain: 1, original: true };
+    }
     return { blob: encodeWav(data, TARGET_RATE), durationSec: Math.round(data.length / TARGET_RATE * 10) / 10, sampleRate: TARGET_RATE, peak, gain };
   }
   return { stop, autoStop };
