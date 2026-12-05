@@ -180,6 +180,40 @@ export function citations(e, today = new Date()) {
   ];
 }
 
+/* ---------- Press and hold ---------- */
+
+// Calls fn after the element is held for about half a second (or right-clicked on a computer).
+// The tap that ends a hold is swallowed, so holding a word does not also open it.
+export function onLongPress(el, fn, ms = 550) {
+  let timer = null, fired = false, x = 0, y = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  el.addEventListener("pointerdown", e => {
+    if (e.button > 0) return;
+    fired = false; x = e.clientX; y = e.clientY;
+    timer = setTimeout(() => { fired = true; navigator.vibrate?.(15); fn(e); }, ms);
+  });
+  el.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 10) cancel(); });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => el.addEventListener(t, cancel));
+  el.addEventListener("click", e => { if (fired) { e.preventDefault(); e.stopPropagation(); fired = false; } }, true);
+  el.addEventListener("contextmenu", e => { e.preventDefault(); cancel(); fired = false; fn(e); });
+}
+
+// A small menu that rises from the bottom of the screen: a title and a few actions.
+export function actionSheet(title, subtitle, actions) {
+  document.querySelector(".action-sheet-layer")?.remove();
+  const close = () => { layer.remove(); document.removeEventListener("keydown", esc); };
+  const esc = e => { if (e.key === "Escape") close(); };
+  const layer = h("div", { class: "action-sheet-layer" },
+    h("div", { class: "sheet-backdrop", onclick: close }),
+    h("div", { class: "action-sheet", role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "as-head" }, h("div", { class: "as-title", lang: "ig" }, title), subtitle ? h("div", { class: "as-sub" }, subtitle) : null),
+      actions.filter(Boolean).map(a => h("button", { class: "as-btn" + (a.danger ? " danger" : ""), type: "button", onclick: () => { close(); a.run(); } }, a.label)),
+      h("button", { class: "as-btn cancel", type: "button", onclick: close }, "Cancel")));
+  document.body.append(layer);
+  document.addEventListener("keydown", esc);
+  layer.querySelector(".as-btn")?.focus();
+}
+
 /* ---------- Small DOM helper ---------- */
 
 export function h(tag, attrs, ...kids) {

@@ -8,7 +8,7 @@ import {
   serverTimestamp, runTransaction, writeBatch, arrayUnion
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {
-  auth, db, h, ICONS, MARK_SVG, CATEGORIES, PARTS_OF_SPEECH, plain, compareEntries, normalizeEntry, loadSeed,
+  auth, db, h, ICONS, onLongPress, actionSheet, MARK_SVG, CATEGORIES, PARTS_OF_SPEECH, plain, compareEntries, normalizeEntry, loadSeed,
   loadSiteSettings, roleOf, can, audioUrl, refNumber, formatRef
 } from "./core.js";
 import { FEATURES, metrics } from "./features.js";
@@ -35,8 +35,16 @@ onAuthStateChanged(auth, async user => {
   renderWho();
   if (!S.user) return renderLogin();
   if (!can.view(S.role)) return renderNoAccess();
+  document.body.classList.add("is-team");
   await loadAll();
   render();
+  // Opened from "Edit word" on the public site: go straight to that word.
+  const editRef = new URLSearchParams(location.search).get("edit");
+  if (editRef) {
+    history.replaceState({}, "", "/admin.html");
+    const target = S.entries.find(x => x.ref === editRef || x.id === editRef);
+    if (target) openEditor(target);
+  }
 });
 
 function renderWho() {
@@ -168,14 +176,14 @@ function viewWords() {
     }).sort(compareEntries);
     box.replaceChildren(h("div", { class: "panel tight" }, h("table", { class: "table" },
       h("thead", {}, h("tr", {}, h("th", {}, "Word"), h("th", {}, "Meaning"), h("th", { class: "hide-sm" }, "Category"), h("th", { class: "hide-sm" }, "Reference"), h("th", {}, "Sound"))),
-      h("tbody", {}, list.map(e => h("tr", { class: "clickable", tabindex: 0, onclick: () => openEditor(e), onkeydown: ev => ev.key === "Enter" && openEditor(e) },
+      h("tbody", {}, list.map(e => withHold(e, h("tr", { class: "clickable", tabindex: 0, onclick: () => openEditor(e), onkeydown: ev => ev.key === "Enter" && openEditor(e) },
         h("td", {}, h("span", { class: "term", lang: "ig" }, e.term), e.coll === "private_entries" ? [" ", h("span", { class: "tag red" }, "Community only")] : null),
         h("td", {}, e.meaning),
         h("td", { class: "hide-sm muted" }, e.category),
         h("td", { class: "hide-sm muted" }, e.ref || h("span", { class: "tag warn" }, "No number"), e.inDb ? null : [" ", h("span", { class: "tag" }, "Built-in")]),
         h("td", {}, e.audio.length ? h("span", { class: "tag ok" }, e.audio.length === 1 ? "1 recording" : `${e.audio.length} recordings`)
           : can.record(S.role) && e.inDb ? h("button", { class: "btn quiet", type: "button", onclick: ev => { ev.stopPropagation(); studio.filter = "missing"; studio.cat = ""; S.tab = "record"; const list = S.entries.filter(x => x.inDb && !x.audio.length).sort(compareEntries); studio.pos = Math.max(0, list.indexOf(e)); render(); } }, h("span", { svg: ICONS.mic }), "Record")
-          : h("span", { class: "muted" }, "None"))))))));
+          : h("span", { class: "muted" }, "None")))))))));
     if (!list.length) box.append(h("p", { class: "empty" }, "No words match."));
   };
   search.addEventListener("input", () => { S.q = search.value; draw(); });
@@ -193,6 +201,26 @@ function viewWords() {
     box);
   draw();
   return out;
+}
+
+// Hold a row to get Edit and Delete.
+function withHold(e, tr) {
+  onLongPress(tr, () => actionSheet(e.term, `${e.meaning} (${e.ref || "no number"})`, [
+    { label: "Edit word", run: () => openEditor(e) },
+    can.admin(S.role) && e.inDb ? { label: "Delete word", danger: true, run: () => deleteEntry(e) } : null
+  ]));
+  return tr;
+}
+
+async function deleteEntry(e) {
+  if (!confirm(`Delete “${e.term}” (${e.ref || "no number"}) and its recordings permanently? Exports and backups made before now still hold a copy.`)) return false;
+  try {
+    for (const a of e.audio) await deleteDoc(doc(db, e.coll === "private_entries" ? "private_audio" : "audio", a.clipId)).catch(() => {});
+    await deleteDoc(doc(db, e.coll, e.id));
+    await audit("delete-word", e.ref || e.id, e.term);
+    closeEditor(); await loadAll(); render();
+    return true;
+  } catch (err) { alert("Not deleted: " + friendly(err)); return false; }
 }
 
 /* ---------- Editor ---------- */

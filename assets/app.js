@@ -1,8 +1,8 @@
 // Public dictionary app.
 import { onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { collection, addDoc, serverTimestamp, doc, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { collection, addDoc, serverTimestamp, doc, setDoc, deleteDoc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {
-  auth, db, h, ICONS, MARK_SVG, SPIRAL_PATH, CATEGORIES, posLabel, plain, initialOf, compareEntries,
+  auth, db, h, ICONS, onLongPress, actionSheet, MARK_SVG, SPIRAL_PATH, CATEGORIES, posLabel, plain, initialOf, compareEntries,
   loadSeed, readCache, loadLiveEntries, loadFeatureFlags, loadStories, refNumber, formatRef, roleOf, can, audioUrl, citations, entryUrl
 } from "./core.js";
 import { isOn } from "./features.js";
@@ -46,6 +46,7 @@ $("#q").value = state.query;
 
 onAuthStateChanged(auth, async user => {
   state.role = await roleOf(user);
+  document.body.classList.toggle("is-team", can.edit(state.role));
   route();
 });
 
@@ -227,11 +228,37 @@ function numbersTable(list) {
 
 function row(e) {
   const meaning = e.category === "Native Human Names" ? `Name: ${e.meaning}` : e.meaning;
-  return h("li", { class: "entry-row" },
-    h("a", { class: "entry-link", href: `/w/${encodeURIComponent(e.ref || e.id)}`, "data-link": true, lang: "ig" },
-      h("span", { class: "term" }, e.term),
-      h("span", { class: "gloss", lang: "en" }, meaning),
-      h("span", { class: "row-meta", lang: "en" }, h("span", { class: "cat" }, e.category), e.audio.length ? playButton(e.audio[0], `Play ${e.term}`) : null)));
+  const link = h("a", { class: "entry-link", href: `/w/${encodeURIComponent(e.ref || e.id)}`, "data-link": true, lang: "ig" },
+    h("span", { class: "term" }, e.term),
+    h("span", { class: "gloss", lang: "en" }, meaning),
+    h("span", { class: "row-meta", lang: "en" }, h("span", { class: "cat" }, e.category), e.audio.length ? playButton(e.audio[0], `Play ${e.term}`) : null));
+  if (can.edit(state.role)) onLongPress(link, () => wordMenu(e));
+  return h("li", { class: "entry-row" }, link);
+}
+
+// Team only: hold a word to edit or delete it.
+function wordMenu(e) {
+  const ref = e.ref || e.id;
+  actionSheet(e.term, `${e.meaning} (${ref})`, [
+    { label: "Edit word", run: () => { location.href = `/admin.html?edit=${encodeURIComponent(ref)}`; } },
+    can.admin(state.role) ? { label: "Delete word", danger: true, run: () => deleteWord(e) } : null
+  ]);
+}
+
+async function deleteWord(e) {
+  if (e.seed) { toast("This built-in word is not in the database yet. Import the built-in words in the dashboard first."); return; }
+  if (!confirm(`Delete “${e.term}” (${e.ref || e.id}) and its recordings permanently?`)) return;
+  try {
+    for (const a of e.audio) await deleteDoc(doc(db, "audio", a.clipId)).catch(() => {});
+    await deleteDoc(doc(db, "entries", e.id));
+    addDoc(collection(db, "audit"), { actor: (auth.currentUser?.email || "").toLowerCase(), action: "delete-word", target: e.ref || e.id, details: e.term, at: serverTimestamp() }).catch(() => {});
+    state.entries = state.entries.filter(x => x !== e);
+    renderList();
+    toast(`Deleted ${e.term}`);
+  } catch (err) {
+    console.error(err);
+    toast(String(err.code || "").includes("permission") ? "Not deleted: the database refused. Check the security rules." : "Not deleted. Check your connection.");
+  }
 }
 
 function wordOfDay() {
