@@ -115,3 +115,10 @@ body.admin { background: var(--mist); }
 .sl-en { color: var(--ink-2); }
 .sl-audio { grid-column: 2; display: grid; gap: 8px; }
 .sl-audio .rec-btn { width: 48px; height: 48px; }
+
+.self-voice { padding: 10px 12px; margin: 8px 0 4px; border-radius: var(--r-sm); background: var(--indigo-tint); color: var(--ink); }
+@media (max-width: 640px) {
+  .who .hide-sm { display: none; }
+  .who { gap: 4px; }
+  .who .btn { padding: 0 12px; min-height: 40px; font-size: .95rem; }
+}

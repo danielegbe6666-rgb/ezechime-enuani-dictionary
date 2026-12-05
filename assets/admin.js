@@ -439,25 +439,27 @@ function openBulk() {
 // Reserve a run of reference numbers in one step, so a batch gets EZ-0101 to EZ-0120 without gaps or clashes.
 async function reserveRefs(count, field = "nextRef", prefix = "EZ") {
   const maxKnown = Math.max(0, ...S.entries.map(e => refNumber(e.ref)));
+  const make = first => Array.from({ length: count }, (_, i) => prefix === "EZ" ? formatRef(first + i) : `${prefix}-${String(first + i).padStart(4, "0")}`);
+  // If the shared counter cannot be used (for example the new security rules are not published yet),
+  // fall back to the next free number after the highest one in use, so adding words never gets stuck.
+  if (field === "nextRef") {
+    try { return await reserveRefsTx(count, field, maxKnown, make); } catch (err) { console.warn("Counter unavailable, numbering locally", err); return make(maxKnown + 1); }
+  }
+  try { return await reserveRefsTx(count, field, 0, make); } catch { return make(Date.now() % 100000); }
+}
+async function reserveRefsTx(count, field, maxKnown, make) {
   return runTransaction(db, async tx => {
     const ref = doc(db, "meta", "counters");
     const snap = await tx.get(ref);
-    const known = field === "nextRef" ? maxKnown + 1 : 1;
-    const first = Math.max(snap.exists() ? snap.data()[field] || 1 : 1, known);
+    const first = Math.max(snap.exists() ? snap.data()[field] || 1 : 1, maxKnown + 1);
     tx.set(ref, { [field]: first + count }, { merge: true });
-    return Array.from({ length: count }, (_, i) => prefix === "EZ" ? formatRef(first + i) : `${prefix}-${String(first + i).padStart(4, "0")}`);
+    return make(first);
   });
 }
 
 async function nextRef() {
-  const maxKnown = Math.max(0, ...S.entries.map(e => refNumber(e.ref)));
-  return runTransaction(db, async tx => {
-    const ref = doc(db, "meta", "counters");
-    const snap = await tx.get(ref);
-    const n = Math.max(snap.exists() ? snap.data().nextRef || 1 : 1, maxKnown + 1);
-    tx.set(ref, { nextRef: n + 1 }, { merge: true });
-    return formatRef(n);
-  });
+  const [ref] = await reserveRefs(1);
+  return ref;
 }
 
 async function saveEntry(e, data, targetColl) {
@@ -508,9 +510,7 @@ function recorderUi(e, redraw, status) {
   if (!can.record(S.role)) return h("div", {}, clips.length ? clips : h("p", { class: "hint" }, "No recordings yet."));
   if (!e.inDb) return h("div", {}, h("p", { class: "hint" }, "Save the word first, then record it."));
 
-  const speaker = h("input", { class: "input", placeholder: "Speaker's name", "aria-label": "Speaker's name", maxlength: 100 });
-  const village = h("input", { class: "input", placeholder: "Speaker's village", "aria-label": "Speaker's village", maxlength: 100, value: e.village || "" });
-  const consent = h("label", { class: "check" }, h("input", { type: "checkbox" }), h("span", {}, "The speaker agrees that this recording may be kept in the archive and shared under CC BY-NC 4.0 (free non-commercial use), with their name as credit."));
+  const who = speakerBar();
   const timer = h("span", { class: "timer" }, "0.0 s");
   const meter = h("span", { class: "meter" }, h("span"));
   const recBtn = h("button", { class: "rec-btn", type: "button", "aria-label": "Start recording", svg: ICONS.mic });
@@ -552,13 +552,13 @@ function recorderUi(e, redraw, status) {
     const url = URL.createObjectURL(take.blob);
     const saveBtn = h("button", { class: "btn", type: "button" }, "Save recording");
     saveBtn.addEventListener("click", async () => {
-      if (!consent.querySelector("input").checked) { status.className = "status-line err"; status.textContent = "Tick the consent box after asking the speaker."; return; }
-      if (!speaker.value.trim()) { status.className = "status-line err"; status.textContent = "Add the speaker's name, so the recording is credited."; return; }
+      const w = who.get();
+      if (!w.ok) { status.className = "status-line err"; status.textContent = "Tick \"I am recording my own voice\", or add the speaker's name and tick their consent box."; return; }
       saveBtn.disabled = true; status.className = "status-line"; status.textContent = "Saving the recording…";
       try {
         const data = await blobToBase64(take.blob);
         if (data.length > 900000) throw new Error("The recording is too long. Keep it under 12 seconds.");
-        const meta = { speaker: speaker.value.trim(), village: village.value.trim(), durationSec: take.durationSec, sampleRate: take.sampleRate, recordedAt: new Date().toISOString() };
+        const meta = { speaker: w.speaker, village: w.village, durationSec: take.durationSec, sampleRate: take.sampleRate, recordedAt: new Date().toISOString() };
         const clip = await addDoc(collection(db, audioColl), { ref: e.ref, data, mime: take.blob.type || "audio/wav", consent: true, recordedBy: me(), ...meta });
         const item = { clipId: clip.id, ...meta };
         await updateDoc(doc(db, e.coll, e.id), { audio: arrayUnion(item), updatedAt: serverTimestamp(), updatedBy: me() });
@@ -575,8 +575,7 @@ function recorderUi(e, redraw, status) {
     clips.length ? h("div", {}, clips) : null,
     h("div", { class: "rec-row" }, recBtn, meter, timer, h("label", { class: "btn quiet", for: "f-audio-file" }, "Upload a file"), file),
     preview,
-    h("div", { class: "form-grid two" }, speaker, village),
-    consent);
+    who.el);
 }
 
 function clipPlayer(a, coll) {
@@ -600,12 +599,16 @@ const consentGiven = new Set(); // speakers who agreed during this session
 
 function speakerBar(onChange) {
   const p = speakerPrefs();
+  const selfName = S.role === "owner" ? SITE.compiler : (S.user?.displayName || (S.user?.email || "").split("@")[0]);
+  const selfBox = h("input", { type: "checkbox", checked: p.self !== false });
+  const self = h("label", { class: "check self-voice" }, selfBox, h("span", {}, h("b", {}, "I am recording my own voice"), ` (credited to ${selfName})`));
+  const others = h("div");
   const speaker = h("input", { class: "input", placeholder: "Speaker's name", "aria-label": "Speaker's name", maxlength: 100, value: p.speaker || "" });
   const village = h("input", { class: "input", placeholder: "Speaker's village", "aria-label": "Speaker's village", maxlength: 100, value: p.village || "" });
   const box = h("input", { type: "checkbox" });
   const consent = h("label", { class: "check" }, box, h("span", {}, "I asked the speaker, and they agree that their recordings may be kept in the archive and shared under CC BY-NC 4.0 (free non-commercial use), with their name as credit."));
   const sync = () => {
-    saveSpeakerPrefs({ speaker: speaker.value.trim(), village: village.value.trim() });
+    saveSpeakerPrefs({ ...speakerPrefs(), speaker: speaker.value.trim(), village: village.value.trim() });
     box.checked = consentGiven.has(speaker.value.trim().toLowerCase());
     onChange?.();
   };
@@ -616,8 +619,14 @@ function speakerBar(onChange) {
   });
   speaker.addEventListener("input", sync); village.addEventListener("input", sync);
   box.checked = consentGiven.has((p.speaker || "").toLowerCase());
-  const get = () => ({ speaker: speaker.value.trim(), village: village.value.trim(), ok: box.checked && !!speaker.value.trim() });
-  return { el: h("div", { class: "panel card speaker-bar" }, h("h3", {}, "Who is speaking?"), h("div", { class: "form-grid two" }, speaker, village), consent), get };
+  const showOthers = () => { others.hidden = selfBox.checked; };
+  selfBox.addEventListener("change", () => { saveSpeakerPrefs({ ...speakerPrefs(), self: selfBox.checked }); showOthers(); onChange?.(); });
+  others.append(h("div", { class: "form-grid two" }, speaker, village), consent);
+  showOthers();
+  const get = () => selfBox.checked
+    ? { speaker: selfName, village: "", ok: true }
+    : { speaker: speaker.value.trim(), village: village.value.trim(), ok: box.checked && !!speaker.value.trim() };
+  return { el: h("div", { class: "panel card speaker-bar" }, h("h3", {}, "Who is speaking?"), self, others), get };
 }
 
 // A record button with timer and level meter. Calls onTake({blob, durationSec, sampleRate}) when a take is ready.
@@ -696,7 +705,7 @@ function viewStudio() {
     });
     save.addEventListener("click", async () => {
       const w = who.get();
-      if (!w.ok) { status.className = "status-line err"; status.textContent = "Add the speaker's name and tick the consent box first."; return; }
+      if (!w.ok) { status.className = "status-line err"; status.textContent = "Tick \"I am recording my own voice\", or add the speaker's name and tick their consent box."; return; }
       save.disabled = true; status.className = "status-line"; status.textContent = "Saving…";
       try {
         const coll = e.coll === "private_entries" ? "private_audio" : "audio";
@@ -818,7 +827,7 @@ function openStory(story) {
     if (!st.lines.length) { status.className = "status-line err"; status.textContent = "Add the lines, then choose Update the lines."; return; }
     const pending = st.lines.filter(l => l.pending);
     const w = who.get();
-    if (pending.length && !w.ok) { status.className = "status-line err"; status.textContent = "Add the speaker's name and tick the consent box to save recordings."; return; }
+    if (pending.length && !w.ok) { status.className = "status-line err"; status.textContent = "Tick \"I am recording my own voice\", or add the speaker's name and tick their consent box."; return; }
     save.disabled = true; status.className = "status-line"; status.textContent = "Saving…";
     try {
       if (!st.id) {
@@ -1000,8 +1009,8 @@ async function importSeed() {
     await batch.commit();
   }
   const max = Math.max(0, ...S.entries.map(e => refNumber(e.ref)));
-  await setDoc(doc(db, "meta", "counters"), { nextRef: max + 1 }, { merge: true });
-  await setDoc(doc(db, "settings", "site"), { seedImported: true, seedImportedAt: serverTimestamp() }, { merge: true });
+  await setDoc(doc(db, "meta", "counters"), { nextRef: max + 1 }, { merge: true }).catch(e => console.warn("Counter not updated", e));
+  await setDoc(doc(db, "settings", "site"), { seedImported: true, seedImportedAt: serverTimestamp() }, { merge: true }).catch(e => console.warn("Site flag not saved", e));
   await audit("import-built-in-words", "", `${todo.length} words`);
   await loadAll(); render();
   return `Imported ${todo.length} words.`;

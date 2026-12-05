@@ -1,12 +1,12 @@
 // Public dictionary app.
 import { onAuthStateChanged, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import { collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import { collection, addDoc, serverTimestamp, doc, setDoc, runTransaction } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {
   auth, db, h, ICONS, MARK_SVG, SPIRAL_PATH, CATEGORIES, posLabel, plain, initialOf, compareEntries,
-  loadSeed, readCache, loadLiveEntries, loadFeatureFlags, loadStories, roleOf, can, audioUrl, citations, entryUrl
+  loadSeed, readCache, loadLiveEntries, loadFeatureFlags, loadStories, refNumber, formatRef, roleOf, can, audioUrl, citations, entryUrl
 } from "./core.js";
 import { isOn } from "./features.js";
-import { SITE } from "./config.js";
+import { SITE, OWNER_EMAIL } from "./config.js";
 import { mountTextSize } from "./textsize.js";
 import { charPad } from "./charpad.js";
 mountTextSize(document.getElementById("textsize"));
@@ -158,9 +158,9 @@ function renderHome() {
     h("p", {}, `See all ${counts["Numbers"]} numbers in order, with each word beside its figure.`),
     h("div", { class: "wotd-actions" }, h("button", { class: "btn secondary", type: "button", onclick: () => { state.category = "Numbers"; renderHome(); document.getElementById("list")?.scrollIntoView({ behavior: "smooth" }); } }, "Show the numbers"))));
   aside.push(h("section", { class: "panel card" },
-    h("h3", {}, "Know a word we are missing?"),
-    h("p", {}, "Send it in. The editors check every word before it is published, and credit you."),
-    h("div", { class: "wotd-actions" }, h("a", { class: "btn secondary", href: "/contribute", "data-link": true }, "Contribute a word"))
+    h("h3", {}, can.edit(state.role) ? "Add a word" : "Know a word we are missing?"),
+    h("p", {}, can.edit(state.role) ? "You are signed in to the team. Words you add go live straight away." : "Send it in. The editors check every word before it is published, and credit you."),
+    h("div", { class: "wotd-actions" }, h("a", { class: "btn secondary", href: "/contribute", "data-link": true }, can.edit(state.role) ? "Add a word" : "Contribute a word"))
   ));
   aside.push(h("section", { class: "panel card" },
     h("h3", {}, "Using a word in your work?"),
@@ -502,7 +502,69 @@ function downloadCsv() {
 
 /* ---------- Contribute ---------- */
 
+// Team members add words straight to the dictionary: no review, no consent form, credited to them.
+function renderAddDirect() {
+  document.title = `Add a word | ${SITE.name}`;
+  const status = h("p", { class: "status-line", role: "status" });
+  const submit = h("button", { class: "btn", type: "submit" }, "Add to the dictionary");
+  const numField = h("div", { class: "field", hidden: true }, h("label", { for: "a-num" }, "Number it stands for"), h("input", { id: "a-num", name: "number", maxlength: 20, inputmode: "numeric" }));
+  const cat = h("select", { id: "a-cat", name: "category", required: true }, h("option", { value: "" }, "Choose a category"), CATEGORIES.map(c => h("option", {}, c)));
+  cat.addEventListener("change", () => { numField.hidden = cat.value !== "Numbers"; });
+  const form = h("form", { class: "form-grid two", novalidate: true },
+    h("div", { class: "field" }, h("label", { for: "a-word" }, "Énuani word or phrase"), h("input", { id: "a-word", name: "word", maxlength: 120, lang: "ig", autofocus: true })),
+    h("div", { class: "field" }, h("label", { for: "a-meaning" }, "Meaning in English"), h("input", { id: "a-meaning", name: "meaning", maxlength: 500 })),
+    h("div", { class: "field span-2" }, charPad({ compact: true })),
+    h("div", { class: "field" }, h("label", { for: "a-cat" }, "Category"), cat),
+    numField,
+    h("div", { class: "field span-2" }, h("label", { for: "a-notes" }, "Example or note"), h("span", { class: "hint" }, "Optional."), h("textarea", { id: "a-notes", name: "notes", maxlength: 2000 })),
+    h("div", { class: "span-2" }, submit, status));
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const fd = new FormData(form), val = k => String(fd.get(k) || "").trim();
+    if (!val("word") || !val("meaning") || !val("category")) { status.className = "status-line err"; status.textContent = "Add the word, its meaning and a category."; return; }
+    submit.disabled = true; status.className = "status-line"; status.textContent = "Adding…";
+    try {
+      const ref = await nextPublicRef();
+      const data = {
+        ref, term: val("word").normalize("NFC"), meaning: val("meaning"), category: val("category"), notes: val("notes"),
+        ...(val("category") === "Numbers" && val("number") ? { number: val("number"), partOfSpeech: "numeral" } : {}),
+        variants: [], examples: [], audio: [], source: auth.currentUser.email.toLowerCase() === OWNER_EMAIL ? SITE.compiler : auth.currentUser.email,
+        createdAt: serverTimestamp(), createdBy: auth.currentUser.email.toLowerCase(), updatedAt: serverTimestamp(), updatedBy: auth.currentUser.email.toLowerCase()
+      };
+      await setDoc(doc(db, "entries", ref), data);
+      state.entries = [...state.entries, { ...data, id: ref, variants: [], examples: [], audio: [], search: plain(data.term), searchMeaning: plain(data.meaning) }];
+      form.reset(); numField.hidden = true;
+      status.className = "status-line ok";
+      status.replaceChildren(`Added ${data.term} as ${ref}. It is live now. `, h("a", { href: `/w/${ref}`, "data-link": true }, "Open it"), ". Add the next word.");
+      form.querySelector("#a-word").focus();
+    } catch (err) {
+      console.error(err);
+      status.className = "status-line err";
+      status.textContent = String(err.code || "").includes("permission")
+        ? "Not added: the database refused. The security rules in Firebase need to be published first."
+        : "Not added. Check your connection and try again.";
+    } finally { submit.disabled = false; }
+  });
+  main.replaceChildren(h("article", { class: "page" },
+    h("h2", {}, "Add a word"),
+    h("p", {}, "You are signed in to the team, so words you add here go live straight away, with no review and no forms. For many words at once, or recordings, use the ", h("a", { href: "/admin.html" }, "team dashboard"), "."),
+    h("div", { class: "panel" }, form)));
+}
+
+async function nextPublicRef() {
+  const maxKnown = Math.max(0, ...state.entries.map(e => refNumber(e.ref)));
+  try {
+    return await runTransaction(db, async tx => {
+      const r = doc(db, "meta", "counters"), snap = await tx.get(r);
+      const n = Math.max(snap.exists() ? snap.data().nextRef || 1 : 1, maxKnown + 1);
+      tx.set(r, { nextRef: n + 1 }, { merge: true });
+      return formatRef(n);
+    });
+  } catch { return formatRef(maxKnown + 1); }
+}
+
 function renderContribute() {
+  if (can.edit(state.role) && !new URLSearchParams(location.search).get("correct")) return renderAddDirect();
   document.title = `Contribute a word | ${SITE.name}`;
   const p = new URLSearchParams(location.search);
   const correcting = p.get("correct") ? state.entries.find(e => e.ref === p.get("correct") || e.id === p.get("correct")) : null;
