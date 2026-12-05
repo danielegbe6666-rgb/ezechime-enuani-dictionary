@@ -67,15 +67,42 @@ export async function startRecording({ onTick, onLevel } = {}) {
       // Could not convert on this device: keep the phone's own recording instead.
       return { blob: recorded, durationSec: Math.round((performance.now() - t0) / 100) / 10, sampleRate: 0, peak: 1 };
     }
-    let peak = 0;
-    for (let i = 0; i < pcm.length; i += 4) peak = Math.max(peak, Math.abs(pcm[i]));
-    // Bring quiet recordings up to a comfortable level (never louder than full scale).
-    const gain = peak > 0.001 && peak < 0.5 ? Math.min(8, 0.9 / peak) : 1;
-    const out = downsample(pcm, rate, TARGET_RATE);
-    if (gain !== 1) for (let i = 0; i < out.length; i++) out[i] *= gain;
-    return { blob: encodeWav(out, TARGET_RATE), durationSec: Math.round(out.length / TARGET_RATE * 10) / 10, sampleRate: TARGET_RATE, peak };
+    let out = downsample(pcm, rate, TARGET_RATE);
+    const { data, peak, gain } = levelUp(out, TARGET_RATE);
+    return { blob: encodeWav(data, TARGET_RATE), durationSec: Math.round(data.length / TARGET_RATE * 10) / 10, sampleRate: TARGET_RATE, peak, gain };
   }
   return { stop, autoStop };
+}
+
+// Make a voice recording clear and loud enough on any phone:
+// remove the start-up click and any DC offset, trim long silence at both ends,
+// then raise the level so the loudest speech sits near full volume, with a soft limiter instead of harsh clipping.
+function levelUp(x, rate) {
+  const skip = Math.min(x.length, Math.floor(rate * 0.12)); // the first ~0.1 s often holds a click
+  let d = x.subarray(skip);
+  if (!d.length) return { data: d, peak: 0, gain: 1 };
+  let mean = 0;
+  for (let i = 0; i < d.length; i++) mean += d[i];
+  mean /= d.length;
+  const abs = new Float32Array(d.length);
+  for (let i = 0; i < d.length; i++) abs[i] = Math.abs(d[i] - mean);
+  // Robust loudness: the level that 99.5% of samples stay under, so a single pop cannot fool it.
+  const sorted = Float32Array.from(abs).sort();
+  const loud = sorted[Math.floor(sorted.length * 0.995)] || 0;
+  const peak = sorted[sorted.length - 1] || 0;
+  // Trim silence (below 8% of the loud level), keeping a little air either side.
+  const floor = Math.max(loud * 0.08, 0.002), pad = Math.floor(rate * 0.15);
+  let a = 0, b = abs.length - 1;
+  while (a < b && abs[a] < floor) a++;
+  while (b > a && abs[b] < floor) b--;
+  a = Math.max(0, a - pad); b = Math.min(abs.length - 1, b + pad);
+  const gain = loud > 0.0005 ? Math.min(40, 0.85 / loud) : 1;
+  const out = new Float32Array(b - a + 1);
+  for (let i = 0; i < out.length; i++) {
+    const v = (d[a + i] - mean) * gain;
+    out[i] = Math.abs(v) <= 0.85 ? v : Math.sign(v) * (0.85 + 0.15 * Math.tanh((Math.abs(v) - 0.85) / 0.15));
+  }
+  return { data: out, peak, gain };
 }
 
 function downsample(buf, from, to) {
@@ -122,5 +149,7 @@ export function micProblem(err) {
 }
 
 // Warn when a take is essentially silent.
-export const isSilent = take => typeof take?.peak === "number" && take.peak < 0.01;
+export const isSilent = take => typeof take?.peak === "number" && take.peak < 0.003;
+// How loud the voice was before it was raised, as a rough percentage, to help find microphone problems.
+export const levelLabel = take => typeof take?.peak === "number" ? `Microphone level ${Math.round(Math.min(1, take.peak) * 100)}%${take.gain > 1.05 ? `, raised ${take.gain.toFixed(1)} times` : ""}.` : "";
 export const SILENT_HINT = "We could not hear anything in that recording. Check that nothing covers the microphone and that no earphones or Bluetooth headset are connected, then record again.";

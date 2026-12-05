@@ -12,7 +12,7 @@ import {
   loadSiteSettings, roleOf, can, audioUrl, refNumber, formatRef
 } from "./core.js";
 import { FEATURES, metrics } from "./features.js";
-import { startRecording, blobToBase64, MAX_SECONDS, micProblem, isSilent, SILENT_HINT } from "./recorder.js";
+import { startRecording, blobToBase64, MAX_SECONDS, micProblem, isSilent, SILENT_HINT, levelLabel } from "./recorder.js";
 import { SITE, OWNER_EMAIL } from "./config.js";
 import { mountTextSize } from "./textsize.js";
 import { charPad } from "./charpad.js";
@@ -570,6 +570,7 @@ function recorderUi(e, redraw, status) {
     const url = URL.createObjectURL(take.blob);
     const saveBtn = h("button", { class: "btn", type: "button" }, e.inDb ? "Save recording" : "Keep this recording");
     if (isSilent(take)) { status.className = "status-line err"; status.textContent = SILENT_HINT; }
+    else if (take.peak != null) { status.className = "status-line"; status.textContent = levelLabel(take); }
     saveBtn.addEventListener("click", async () => {
       const w = who.get();
       if (!w.ok) { status.className = "status-line err"; status.textContent = "Tick \"I am recording my own voice\", or add the speaker's name and tick their consent box."; return; }
@@ -677,7 +678,7 @@ function recControl({ onTake, onError, hint = `Speak clearly. Recording stops by
     const s = session; session = null;
     const take = await s.stop();
     btn.classList.remove("is-recording"); btn.innerHTML = ICONS.mic; btn.setAttribute("aria-label", "Record again");
-    meter.firstChild.style.width = "0"; note.textContent = isSilent(take) ? SILENT_HINT : "Listen back, then save, or tap red to record again.";
+    meter.firstChild.style.width = "0"; note.textContent = isSilent(take) ? SILENT_HINT : `Listen back, then save, or tap red to record again. ${levelLabel(take)}`;
     onTake(take);
   }
   btn.addEventListener("click", () => session ? stop() : start());
