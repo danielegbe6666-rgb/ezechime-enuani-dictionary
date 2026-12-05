@@ -1,6 +1,6 @@
 // Offline support. App files are cached on install; pages and data use network first,
 // falling back to the cache, so the dictionary keeps working without signal.
-const VERSION = "ezd-v2.9.0";
+const VERSION = "ezd-v2.9.1";
 const CORE = [
   "/", "/index.html", "/admin.html", "/manifest.webmanifest", "/icon.svg", "/icon-maskable.svg",
   "/assets/styles.css", "/assets/admin.css", "/assets/config.js", "/assets/core.js", "/assets/features.js",

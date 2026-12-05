@@ -103,7 +103,7 @@ body.admin { background: var(--mist); }
 .speaker-bar .form-grid { margin: 10px 0 12px; }
 .studio { padding: 28px 24px; display: grid; gap: 16px; justify-items: start; }
 .studio-progress { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; color: var(--muted); font-weight: 600; }
-.studio-word { font: 700 clamp(2.6rem, 9vw, 4rem)/1.05 var(--serif); letter-spacing: -.02em; color: var(--ink); overflow-wrap: anywhere; }
+.studio-word { font: 700 clamp(2.6rem, 9vw, 4rem)/1.05 var(--serif); letter-spacing: -.02em; color: var(--ink); }
 .studio-meaning { margin: 0; font-size: 1.3rem; font-weight: 600; color: var(--ink-2); }
 .rec-btn.big { width: 76px; height: 76px; }
 .rec-btn.big svg { width: 30px; height: 30px; }
@@ -131,3 +131,10 @@ body.admin { background: var(--mist); }
 .more > summary::after { content: "＋"; float: right; }
 .more[open] > summary::after { content: "−"; }
 .more[open] { padding-bottom: 16px; }
+
+/* Tables: the Énuani word stays on one straight line; English wraps. The table scrolls sideways if needed. */
+.panel.tight { overflow-x: auto; }
+.table td:first-child .term, .table td .term[lang="ig"] { white-space: nowrap; }
+.table td:first-child { white-space: nowrap; }
+.table td:first-child .muted, .table td:first-child .tag { white-space: normal; }
+.table td:nth-child(2) { min-width: 9rem; }
