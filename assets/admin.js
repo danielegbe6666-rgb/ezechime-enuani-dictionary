@@ -77,7 +77,17 @@ function renderLogin(mode = "signin") {
       else { const c = await createUserWithEmailAndPassword(auth, email.value.trim(), pass.value); await sendEmailVerification(c.user); }
     } catch (err) {
       status.className = "status-line err";
-      status.textContent = mode === "signin" ? "Email or password is not right, or this account does not exist." : (err.code === "auth/email-already-in-use" ? "This email already has an account. Sign in instead." : "Could not create the account: " + err.message);
+      const c = err.code || "";
+      status.textContent =
+        c === "auth/operation-not-allowed" ? "Email and password sign-in is switched off. In Firebase, open Authentication, then Sign-in method, and enable Email/Password."
+        : c === "auth/too-many-requests" ? "Too many tries. Wait a few minutes, or reset your password with Forgot your password."
+        : c === "auth/network-request-failed" ? "No connection. Check your internet and try again."
+        : c === "auth/invalid-email" ? "That email address is not written correctly."
+        : c === "auth/user-disabled" ? "This account has been switched off in Firebase Authentication."
+        : c === "auth/email-already-in-use" ? "This email already has an account. Sign in instead, or use Forgot your password."
+        : c === "auth/weak-password" ? "Choose a password of at least 8 characters."
+        : mode === "signin" ? "Email or password is not right, or there is no account for this email yet. Use Forgot your password to set a new one."
+        : "Could not create the account (" + (c || err.message) + ").";
     } finally { submit.disabled = false; }
   });
   async function reset(addr) {
