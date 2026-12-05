@@ -12,7 +12,7 @@ import {
   loadSiteSettings, roleOf, can, audioUrl, refNumber, formatRef
 } from "./core.js";
 import { FEATURES, metrics } from "./features.js";
-import { startRecording, blobToBase64, MAX_SECONDS, micProblem, isSilent, SILENT_HINT, levelLabel } from "./recorder.js";
+import { startRecording, blobToBase64, MAX_SECONDS, micProblem, isSilent, SILENT_HINT, levelLabel, encodeWav } from "./recorder.js";
 import { SITE, OWNER_EMAIL } from "./config.js";
 import { mountTextSize } from "./textsize.js";
 import { charPad } from "./charpad.js";
@@ -354,7 +354,7 @@ function openEditor(entry, fromSuggestion = null) {
         fromSuggestion.notes ? h("p", { class: "cite-text" }, `“${fromSuggestion.notes}”`) : null) : null,
       !e.inDb && !e.isNew ? h("p", { class: "hint" }, "This is a built-in word. Saving puts it in the database, where it can be recorded and corrected.") : null,
       editable ? h("div", { style: "margin:16px 0" }, charPad({ compact: true })) : null, form,
-      h("h3", { class: "subhead" }, "Pronunciation"), recBox),
+      h("h3", { class: "subhead" }, "Pronunciation"), soundCheck(), recBox),
     h("div", { class: "editor-foot" }, save, status, h("span", { class: "spacer" }), del));
   layer.replaceChildren(h("div", { class: "sheet-backdrop", onclick: closeEditor }), sheet);
   document.body.style.overflow = "hidden";
@@ -724,6 +724,45 @@ async function storeClip(take, meta, coll) {
 
 const studio = { filter: "missing", cat: "", pos: 0 };
 
+// A quick check that separates the two halves of the problem: can this phone play sound, and does the microphone hear you?
+function soundCheck() {
+  const out = h("p", { class: "status-line", role: "status" });
+  const tone = () => {
+    const rate = 24000, pcm = new Float32Array(rate);
+    for (let i = 0; i < pcm.length; i++) pcm[i] = 0.5 * Math.sin(2 * Math.PI * 440 * i / rate) * Math.min(1, i / 2000, (pcm.length - i) / 2000);
+    return URL.createObjectURL(encodeWav(pcm, rate));
+  };
+  const player = h("audio", { controls: true, src: tone(), style: "max-width:100%" });
+  const meter = h("span", { class: "meter", style: "max-width:260px" }, h("span"));
+  let session = null;
+  const micBtn = h("button", { class: "btn secondary", type: "button" }, "Test the microphone");
+  micBtn.addEventListener("click", async () => {
+    if (session) { await session.stop().catch(() => {}); session = null; micBtn.textContent = "Test the microphone"; meter.firstChild.style.width = "0"; return; }
+    let best = 0;
+    try {
+      session = await startRecording({ onLevel: p => { best = Math.max(best, p); meter.firstChild.style.width = Math.min(100, p * 140) + "%"; out.textContent = `Speak now. Loudest so far: ${Math.round(best * 100)}%.`; } });
+      micBtn.textContent = "Stop the test";
+      out.className = "status-line"; out.textContent = "Speak now and watch the bar.";
+      setTimeout(async () => {
+        if (!session) return;
+        const s = session; session = null; micBtn.textContent = "Test the microphone";
+        const take = await s.stop().catch(() => null);
+        meter.firstChild.style.width = "0";
+        out.className = "status-line " + (best > 0.02 ? "ok" : "err");
+        out.textContent = best > 0.02
+          ? `The microphone hears you (loudest ${Math.round(best * 100)}%). ${take ? levelLabel(take) : ""}`
+          : "The bar did not move, so the microphone is not hearing you. Check Chrome's microphone permission, unplug earphones or Bluetooth, and close other apps using the microphone.";
+      }, 5000);
+    } catch (err) { out.className = "status-line err"; out.textContent = micProblem(err); }
+  });
+  return h("details", { class: "more", style: "margin-bottom:16px" }, h("summary", {}, "Sound check: no sound when playing back?"),
+    h("div", { style: "display:grid;gap:12px" },
+      h("p", { class: "hint" }, "1. Play this test tone. If you hear a beep, your phone can play recordings. If not, turn up the media volume while it plays, and check silent mode and Bluetooth."),
+      player,
+      h("p", { class: "hint" }, "2. Tap Test the microphone and speak for 5 seconds. The bar should jump when you talk."),
+      h("div", { class: "rec-row" }, micBtn, meter), out));
+}
+
 function viewStudio() {
   const status = h("p", { class: "status-line", role: "status" });
   const who = speakerBar(() => draw());
@@ -794,7 +833,7 @@ function viewStudio() {
   draw();
   return h("div", {},
     h("p", { class: "summary" }, "Record words one after another. Fill in the speaker once, then record, listen, and save. The next word appears by itself."),
-    who.el, h("div", { class: "toolbar", style: "margin-top:16px" }, filter, cat), status, stage);
+    soundCheck(), who.el, h("div", { class: "toolbar", style: "margin-top:16px" }, filter, cat), status, stage);
 }
 document.addEventListener("keydown", ev => window.__studioKeys?.(ev));
 
