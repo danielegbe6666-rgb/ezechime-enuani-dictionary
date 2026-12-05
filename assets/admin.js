@@ -12,7 +12,7 @@ import {
   loadSiteSettings, roleOf, can, audioUrl, refNumber, formatRef
 } from "./core.js";
 import { FEATURES, metrics } from "./features.js";
-import { startRecording, blobToBase64, MAX_SECONDS } from "./recorder.js";
+import { startRecording, blobToBase64, MAX_SECONDS, micProblem } from "./recorder.js";
 import { SITE, OWNER_EMAIL } from "./config.js";
 import { mountTextSize } from "./textsize.js";
 import { charPad } from "./charpad.js";
@@ -529,7 +529,7 @@ function recorderUi(e, redraw, status) {
       recBtn.classList.add("is-recording"); recBtn.innerHTML = ICONS.stop; recBtn.setAttribute("aria-label", "Stop recording");
       preview.replaceChildren(h("span", { class: "hint" }, `Say the word clearly. Recording stops by itself after ${MAX_SECONDS} seconds.`));
     } catch (err) {
-      status.className = "status-line err"; status.textContent = "The microphone could not start. Allow microphone access for this site, then try again.";
+      console.warn(err); status.className = "status-line err"; status.textContent = micProblem(err);
     }
   });
   async function finish() {
@@ -645,7 +645,7 @@ function recControl({ onTake, onError, hint = `Speak clearly. Recording stops by
       session.autoStop.then(stop);
       btn.classList.add("is-recording"); btn.innerHTML = ICONS.stop; btn.setAttribute("aria-label", "Stop recording");
       note.textContent = hint;
-    } catch { onError?.("The microphone could not start. Allow microphone access for this site, then try again."); }
+    } catch (err) { console.warn(err); onError?.(micProblem(err)); }
   }
   async function stop() {
     if (!session) return;

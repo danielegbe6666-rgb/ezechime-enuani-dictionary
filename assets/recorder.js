@@ -4,9 +4,19 @@ export const TARGET_RATE = 24000;
 export const MAX_SECONDS = 12; // keeps each clip under the 1 MB database document limit
 
 export async function startRecording({ onTick, onLevel } = {}) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-  });
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw Object.assign(new Error("This browser cannot record. Open the site in Chrome."), { name: "NoSupport" });
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+    });
+  } catch (err) {
+    // Some phones refuse the detailed settings; a permission refusal will fail again here too.
+    if (err.name === "NotAllowedError" || err.name === "SecurityError") throw err;
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  }
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx();
   const source = ctx.createMediaStreamSource(stream);
@@ -75,4 +85,14 @@ export async function blobToBase64(blob) {
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
   return btoa(bin);
+}
+
+// A plain-language reason for a microphone failure, with what to do about it.
+export function micProblem(err) {
+  const n = err?.name || "";
+  if (n === "NotAllowedError" || n === "SecurityError") return "Microphone access is blocked for this site. Tap the icon to the left of the web address, choose Permissions, set Microphone to Allow, then reload the page.";
+  if (n === "NotFoundError" || n === "OverconstrainedError") return "No microphone was found on this device.";
+  if (n === "NotReadableError" || n === "AbortError") return "Another app is using the microphone, such as a call or WhatsApp. Close it, then try again.";
+  if (n === "NoSupport") return "This browser cannot record. Open the site in Chrome (not inside WhatsApp or Facebook).";
+  return "The microphone could not start (" + (n || "unknown reason") + "). Reload the page and try again.";
 }
