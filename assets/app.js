@@ -309,7 +309,7 @@ function openEntry(ref) {
     isName && e.originalPurpose ? h("div", { class: "section" }, h("h3", {}, "Why the name is given"), h("p", {}, e.originalPurpose)) : null,
     isName && e.culturalExplanation ? h("div", { class: "section" }, h("h3", {}, "Cultural meaning"), h("p", {}, e.culturalExplanation)) : null,
     !isName && e.culturalExplanation ? h("div", { class: "section" }, h("h3", {}, "Culture and use"), h("p", {}, e.culturalExplanation)) : null,
-    e.notes ? h("div", { class: "section" }, h("h3", {}, "Notes"), h("p", {}, e.notes)) : null,
+    e.notes ? h("div", { class: "section" }, h("h3", {}, "Meaning"), h("p", {}, e.notes)) : null,
     e.audio.length > 1 || (e.audio[0] && e.audio[0].speaker) ? h("div", { class: "section" }, h("h3", {}, "Recordings"),
       h("div", { class: "recordings" }, e.audio.map((a, i) => h("div", { class: "recording" }, playButton(a, `Play recording ${i + 1}`),
         [a.speaker ? `Spoken by ${a.speaker}` : `Recording ${i + 1}`, a.village ? `, ${a.village}` : "", a.recordedAt ? `, ${new Date(a.recordedAt).getFullYear()}` : ""].join(""))))) : null,
@@ -511,12 +511,12 @@ function renderAddDirect() {
   const cat = h("select", { id: "a-cat", name: "category", required: true }, h("option", { value: "" }, "Choose a category"), CATEGORIES.map(c => h("option", {}, c)));
   cat.addEventListener("change", () => { numField.hidden = cat.value !== "Numbers"; });
   const form = h("form", { class: "form-grid two", novalidate: true },
-    h("div", { class: "field" }, h("label", { for: "a-word" }, "Énuani word or phrase"), h("input", { id: "a-word", name: "word", maxlength: 120, lang: "ig", autofocus: true })),
-    h("div", { class: "field" }, h("label", { for: "a-meaning" }, "Meaning in English"), h("input", { id: "a-meaning", name: "meaning", maxlength: 500 })),
+    h("div", { class: "field" }, h("label", { for: "a-word" }, "Énuani word"), h("input", { id: "a-word", name: "word", maxlength: 120, lang: "ig", autofocus: true })),
+    h("div", { class: "field" }, h("label", { for: "a-meaning" }, "English word"), h("input", { id: "a-meaning", name: "meaning", maxlength: 500 })),
     h("div", { class: "field span-2" }, charPad({ compact: true })),
     h("div", { class: "field" }, h("label", { for: "a-cat" }, "Category"), cat),
     numField,
-    h("div", { class: "field span-2" }, h("label", { for: "a-notes" }, "Example or note"), h("span", { class: "hint" }, "Optional."), h("textarea", { id: "a-notes", name: "notes", maxlength: 2000 })),
+    h("div", { class: "field span-2" }, h("label", { for: "a-notes" }, "Meaning"), h("span", { class: "hint" }, "Optional. What it means or how it is used."), h("textarea", { id: "a-notes", name: "notes", maxlength: 2000 })),
     h("div", { class: "span-2" }, submit, status));
   form.addEventListener("submit", async ev => {
     ev.preventDefault();

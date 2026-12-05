@@ -12,7 +12,7 @@ import {
   loadSiteSettings, roleOf, can, audioUrl, refNumber, formatRef
 } from "./core.js";
 import { FEATURES, metrics } from "./features.js";
-import { startRecording, blobToBase64, MAX_SECONDS, micProblem } from "./recorder.js";
+import { startRecording, blobToBase64, MAX_SECONDS, micProblem, isSilent, SILENT_HINT } from "./recorder.js";
 import { SITE, OWNER_EMAIL } from "./config.js";
 import { mountTextSize } from "./textsize.js";
 import { charPad } from "./charpad.js";
@@ -222,6 +222,7 @@ function openEditor(entry, fromSuggestion = null) {
   const toggleNames = () => {
     const c = newCat.value.trim() || cat.value;
     nameFields.hidden = c !== "Native Human Names";
+    if (c === "Native Human Names" && typeof more !== "undefined") more.open = true;
     numberField.hidden = c !== "Numbers";
   };
   cat.addEventListener("change", toggleNames); newCat.addEventListener("input", toggleNames);
@@ -237,22 +238,27 @@ function openEditor(entry, fromSuggestion = null) {
   e.examples.forEach(addExample);
 
   const status = h("p", { class: "status-line", role: "status" });
+  // The essentials first; everything else waits, folded away, under More details.
+  const more = h("details", { class: "more span-2" },
+    h("summary", {}, "More details (optional)"),
+    h("div", { class: "form-grid two" },
+      input("f-variants", "Other spellings", (e.variants || []).join(", "), { max: 300, lang: "ig", hint: "Separate with commas." }),
+      h("div", { class: "field" }, h("label", { for: "f-pos" }, "Part of speech"), pos),
+      input("f-tone", "Tone pattern", v("tone"), { max: 60, hint: "For example H-L or high-low." }),
+      input("f-village", "Village or quarter", v("village"), { max: 100 }),
+      input("f-source", "Given by", v("source"), { max: 200, hint: "The person to credit. Leave empty if it is you." }),
+      h("div", { class: "field" }, h("label", { for: "f-vis" }, "Who can see this word"), vis),
+      nameFields,
+      input("f-cultural", "Culture and history", v("culturalExplanation"), { area: true, wide: true, max: 2000, hint: "Beliefs, customs or history behind the word or name." }),
+      h("div", { class: "field span-2" }, h("span", { class: "label" }, "Example sentences"), examplesBox,
+        editable ? h("div", {}, h("button", { class: "btn quiet", type: "button", onclick: () => addExample() }, h("span", { svg: ICONS.plus }), "Add an example")) : null)));
   const form = h("form", { class: "form-grid two" },
-    input("f-term", "Énuani word, as the community writes it", v("term"), { max: 120, lang: "ig" }),
-    input("f-meaning", "English meaning", v("meaning"), { max: 500 }),
-    input("f-variants", "Other spellings", (e.variants || []).join(", "), { max: 300, lang: "ig", hint: "Separate with commas." }),
+    input("f-term", "Énuani word", v("term"), { max: 120, lang: "ig" }),
+    input("f-meaning", "English word", v("meaning"), { max: 500 }),
+    input("f-notes", "Meaning", v("notes"), { area: true, wide: true, max: 2000, hint: "Optional. What it means or how it is used." }),
     h("div", { class: "field" }, h("label", { for: "f-category" }, "Category"), cat, newCat),
-    h("div", { class: "field" }, h("label", { for: "f-pos" }, "Part of speech"), pos),
-    input("f-tone", "Tone pattern", v("tone"), { max: 60, hint: "Optional, for example H-L or high-low." }),
     numberField,
-    input("f-village", "Village or quarter", v("village"), { max: 100 }),
-    input("f-source", "Given by", v("source"), { max: 200, hint: "The speaker or contributor to credit." }),
-    h("div", { class: "field" }, h("label", { for: "f-vis" }, "Who can see this word"), vis),
-    nameFields,
-    input("f-cultural", "Culture and use", v("culturalExplanation"), { area: true, wide: true, max: 2000, hint: "Beliefs, customs or history behind the word or name." }),
-    input("f-notes", "Notes", v("notes"), { area: true, wide: true, max: 2000 }),
-    h("div", { class: "field span-2" }, h("span", { class: "label" }, "Example sentences"), examplesBox,
-      editable ? h("div", {}, h("button", { class: "btn quiet", type: "button", onclick: () => addExample() }, h("span", { svg: ICONS.plus }), "Add an example")) : null)
+    more
   );
   toggleNames();
 
@@ -264,7 +270,7 @@ function openEditor(entry, fromSuggestion = null) {
   save.addEventListener("click", async () => {
     const val = id => (form.querySelector("#" + id)?.value || "").trim();
     const category = val("f-newcat") || val("f-category");
-    if (!val("f-term") || !val("f-meaning") || !category) { status.className = "status-line err"; status.textContent = "Add the word, its English meaning and a category."; return; }
+    if (!val("f-term") || !val("f-meaning") || !category) { status.className = "status-line err"; status.textContent = "Add the Énuani word, the English word and a category."; return; }
     const data = {
       term: val("f-term").normalize("NFC"), meaning: val("f-meaning"), category,
       variants: val("f-variants").split(",").map(s => s.trim().normalize("NFC")).filter(Boolean),
@@ -279,6 +285,15 @@ function openEditor(entry, fromSuggestion = null) {
     save.disabled = true; status.className = "status-line"; status.textContent = "Saving…";
     try {
       const saved = await saveEntry(e, data, vis.value);
+      if (e.pendingTake) {
+        status.textContent = "Saving the recording…";
+        const w = e.pendingWho, t = e.pendingTake;
+        const coll = vis.value === "private_entries" ? "private_audio" : "audio";
+        const meta = { speaker: w.speaker, village: w.village, durationSec: t.durationSec, sampleRate: t.sampleRate, recordedAt: new Date().toISOString() };
+        const clipId = await storeClip(t, { ref: saved.ref, ...meta }, coll);
+        await updateDoc(doc(db, vis.value, saved.id), { audio: arrayUnion({ clipId, ...meta }) });
+        delete e.pendingTake;
+      }
       if (fromSuggestion) {
         await updateDoc(doc(db, "suggestions", fromSuggestion.id), { status: "approved", reviewedAt: serverTimestamp(), reviewedBy: me(), entryRef: saved.ref || "" });
         await audit("approve-suggestion", saved.ref, fromSuggestion.word);
@@ -310,8 +325,8 @@ function openEditor(entry, fromSuggestion = null) {
         h("p", { class: "cite-text" }, fromSuggestion.kind === "correction" ? "Correction suggested: " : "Suggested by ", fromSuggestion.contributorName || "a visitor", fromSuggestion.village ? `, ${fromSuggestion.village}` : "", "."),
         fromSuggestion.notes ? h("p", { class: "cite-text" }, `“${fromSuggestion.notes}”`) : null) : null,
       !e.inDb && !e.isNew ? h("p", { class: "hint" }, "This is a built-in word. Saving puts it in the database, where it can be recorded and corrected.") : null,
-      h("h3", { class: "subhead" }, "Pronunciation"), recBox,
-      h("h3", { class: "subhead" }, "Entry"), editable ? h("div", { style: "margin-bottom:16px" }, charPad({ compact: true })) : null, form),
+      editable ? h("div", { style: "margin:16px 0" }, charPad({ compact: true })) : null, form,
+      h("h3", { class: "subhead" }, "Pronunciation"), recBox),
     h("div", { class: "editor-foot" }, save, status, h("span", { class: "spacer" }), del));
   layer.replaceChildren(h("div", { class: "sheet-backdrop", onclick: closeEditor }), sheet);
   document.body.style.overflow = "hidden";
@@ -330,13 +345,14 @@ function openBulk() {
   const source = h("input", { class: "input", placeholder: "Given by (optional, for all rows)", maxlength: 200 });
   const area = (id, label, ph, lang) => h("div", { class: "bulk-col" }, h("label", { for: id }, label),
     h("textarea", { id, class: "bulk-text", wrap: "off", spellcheck: "false", placeholder: ph, lang }));
-  const colIg = area("b-ig", "Énuani, one per line", "Otu\nAbuo\nAtọ", "ig");
-  const colEn = area("b-en", "English, one per line", "One\nTwo\nThree");
+  const colIg = area("b-ig", "Énuani word", "Otu\nAbuo\nAtọ", "ig");
+  const colEn = area("b-en", "English word", "One\nTwo\nThree");
+  const colMean = area("b-mean", "Meaning", "\n\n");
   const colNum = area("b-num", "Number", "1\n2\n3");
   const startAt = h("input", { class: "input", type: "number", value: 1, style: "max-width:110px", "aria-label": "Start numbering at" });
   const fill = h("button", { class: "btn quiet", type: "button" }, "Fill 1, 2, 3… to match the Énuani lines");
   const numTools = h("div", { class: "toolbar" }, h("span", {}, "Start at"), startAt, fill);
-  const grid = h("div", { class: "bulk-grid" }, colIg, colEn, colNum);
+  const grid = h("div", { class: "bulk-grid three" }, colIg, colEn, colMean, colNum);
   const preview = h("div", { class: "panel tight" });
   const status = h("p", { class: "status-line", role: "status" });
   const publish = h("button", { class: "btn", type: "button", disabled: true }, "Publish");
@@ -346,8 +362,9 @@ function openBulk() {
   const isNumbers = () => category() === "Numbers";
 
   // Keep the three columns scrolled together so line 12 sits beside line 12.
-  [colIg, colEn, colNum].forEach(c => ta(c).addEventListener("scroll", () => {
-    [colIg, colEn, colNum].forEach(o => { if (o !== c) ta(o).scrollTop = ta(c).scrollTop; });
+  const cols = [colIg, colEn, colMean, colNum];
+  cols.forEach(c => ta(c).addEventListener("scroll", () => {
+    cols.forEach(o => { if (o !== c) ta(o).scrollTop = ta(c).scrollTop; });
   }));
   fill.addEventListener("click", () => {
     const n = lines(colIg).filter((l, i, a) => i < a.length - 1 || l.trim()).length;
@@ -359,26 +376,27 @@ function openBulk() {
   let rows = [];
   function draw() {
     colNum.hidden = numTools.hidden = !isNumbers();
-    grid.classList.toggle("three", isNumbers());
-    const ig = lines(colIg), en = lines(colEn), num = lines(colNum);
+    colMean.hidden = isNumbers();
+    grid.classList.toggle("nums", isNumbers());
+    const ig = lines(colIg), en = lines(colEn), num = lines(colNum), mean = lines(colMean);
     const n = Math.max(ig.length, en.length);
     const existing = new Set(S.entries.map(e => plain(e.term) + "|" + plain(e.meaning)));
     rows = [];
     for (let i = 0; i < n; i++) {
-      const term = (ig[i] || "").trim().normalize("NFC"), meaning = (en[i] || "").trim(), number = isNumbers() ? (num[i] || "").trim() : "";
+      const term = (ig[i] || "").trim().normalize("NFC"), meaning = (en[i] || "").trim(), number = isNumbers() ? (num[i] || "").trim() : "", notes = isNumbers() ? "" : (mean[i] || "").trim();
       if (!term && !meaning) continue;
       let problem = "";
       if (!term) problem = "Énuani missing";
       else if (!meaning) problem = "English missing";
       else if (existing.has(plain(term) + "|" + plain(meaning))) problem = "Already in the dictionary";
-      rows.push({ line: i + 1, term, meaning, number, problem });
+      rows.push({ line: i + 1, term, meaning, number, notes, problem });
     }
     const good = rows.filter(r => !r.problem);
     preview.replaceChildren(rows.length ? h("table", { class: "table" },
-      h("thead", {}, h("tr", {}, h("th", {}, "Line"), h("th", {}, "Énuani"), h("th", {}, "English"), isNumbers() ? h("th", {}, "Number") : null, h("th", {}, "Check"))),
+      h("thead", {}, h("tr", {}, h("th", {}, "Line"), h("th", {}, "Énuani"), h("th", {}, "English"), isNumbers() ? h("th", {}, "Number") : h("th", {}, "Meaning"), h("th", {}, "Check"))),
       h("tbody", {}, rows.map(r => h("tr", {},
         h("td", { class: "muted" }, r.line), h("td", {}, h("span", { class: "term", lang: "ig" }, r.term || "—")), h("td", {}, r.meaning || "—"),
-        isNumbers() ? h("td", {}, r.number || "—") : null,
+        isNumbers() ? h("td", {}, r.number || "—") : h("td", { class: "muted" }, r.notes || ""),
         h("td", {}, r.problem ? h("span", { class: r.problem.startsWith("Already") ? "tag warn" : "tag red" }, r.problem) : h("span", { class: "tag ok" }, "Ready"))))))
       : h("p", { class: "empty" }, "Rows appear here as you type, matched line by line."));
     const skipped = rows.length - good.length;
@@ -387,7 +405,7 @@ function openBulk() {
     status.className = "status-line" + (skipped ? " err" : "");
     status.textContent = !category() ? "Choose a category first." : skipped ? `${skipped} ${skipped === 1 ? "row needs" : "rows need"} attention and will be skipped.` : "";
   }
-  [colIg, colEn, colNum].forEach(c => ta(c).addEventListener("input", draw));
+  cols.forEach(c => ta(c).addEventListener("input", draw));
   [cat, newCat].forEach(el => el.addEventListener("input", draw));
   cat.addEventListener("change", draw);
 
@@ -404,6 +422,7 @@ function openBulk() {
           batch.set(doc(db, "entries", ref), {
             ref, term: r.term, meaning: r.meaning, category: category(), partOfSpeech: pos.value || (isNumbers() ? "numeral" : ""),
             ...(isNumbers() && r.number ? { number: r.number } : {}),
+            ...(r.notes ? { notes: r.notes } : {}),
             village: village.value.trim(), source: source.value.trim(), variants: [], examples: [], audio: [],
             createdAt: serverTimestamp(), createdBy: me(), updatedAt: serverTimestamp(), updatedBy: me()
           });
@@ -412,7 +431,7 @@ function openBulk() {
       }
       await audit("bulk-add", `${refs[0]}–${refs.at(-1)}`, `${good.length} words in ${category()}`);
       await loadAll(); render();
-      ta(colIg).value = ""; ta(colEn).value = ""; ta(colNum).value = ""; draw();
+      cols.forEach(c => { ta(c).value = ""; }); draw();
       status.className = "status-line ok"; status.textContent = `Published ${good.length} words (${refs[0]} to ${refs.at(-1)}). They are live on the site now.`;
     } catch (err) {
       console.error(err); publish.disabled = false;
@@ -424,8 +443,9 @@ function openBulk() {
     h("div", { class: "sheet-bar" }, h("span", { class: "ref" }, "Add many words"), h("button", { class: "icon-btn", type: "button", "aria-label": "Close", svg: ICONS.close, onclick: closeEditor })),
     h("div", { class: "sheet-body" },
       h("h2", { class: "headword", id: "bulk-title" }, "Add many words"),
-      h("p", { class: "hint" }, "Type or paste all the Énuani words in the first column, one per line. Then fill the English column in the same order. Line 1 matches line 1, line 2 matches line 2. Check the table below, then publish them all at once."),
-      h("div", { class: "form-grid two", style: "margin-top:16px" }, cat, newCat, pos, village, source),
+      h("p", { class: "hint" }, "Choose a category. Type the Énuani words in the first column, one per line, then the English words in the same order. The meaning column is optional. Line 1 matches line 1."),
+      h("div", { class: "form-grid two", style: "margin-top:16px" }, cat, newCat),
+      h("details", { class: "more" }, h("summary", {}, "More options (optional)"), h("div", { class: "form-grid two" }, pos, village, source)),
       h("div", { style: "margin:16px 0" }, charPad({ compact: true })),
       numTools, grid,
       h("h3", { class: "subhead" }, "Check before publishing"), preview),
@@ -508,8 +528,6 @@ function recorderUi(e, redraw, status) {
     } }, "Delete") : null));
 
   if (!can.record(S.role)) return h("div", {}, clips.length ? clips : h("p", { class: "hint" }, "No recordings yet."));
-  if (!e.inDb) return h("div", {}, h("p", { class: "hint" }, "Save the word first, then record it."));
-
   const who = speakerBar();
   const timer = h("span", { class: "timer" }, "0.0 s");
   const meter = h("span", { class: "meter" }, h("span"));
@@ -550,10 +568,17 @@ function recorderUi(e, redraw, status) {
   });
   function showTake() {
     const url = URL.createObjectURL(take.blob);
-    const saveBtn = h("button", { class: "btn", type: "button" }, "Save recording");
+    const saveBtn = h("button", { class: "btn", type: "button" }, e.inDb ? "Save recording" : "Keep this recording");
+    if (isSilent(take)) { status.className = "status-line err"; status.textContent = SILENT_HINT; }
     saveBtn.addEventListener("click", async () => {
       const w = who.get();
       if (!w.ok) { status.className = "status-line err"; status.textContent = "Tick \"I am recording my own voice\", or add the speaker's name and tick their consent box."; return; }
+      if (!e.inDb) {
+        // A new word: keep the recording and save it together with the word.
+        e.pendingTake = take; e.pendingWho = w;
+        preview.replaceChildren(h("audio", { controls: true, src: url }), h("span", { class: "tag ok" }, "Kept. It is saved when you publish the word."));
+        return;
+      }
       saveBtn.disabled = true; status.className = "status-line"; status.textContent = "Saving the recording…";
       try {
         const data = await blobToBase64(take.blob);
@@ -652,7 +677,7 @@ function recControl({ onTake, onError, hint = `Speak clearly. Recording stops by
     const s = session; session = null;
     const take = await s.stop();
     btn.classList.remove("is-recording"); btn.innerHTML = ICONS.mic; btn.setAttribute("aria-label", "Record again");
-    meter.firstChild.style.width = "0"; note.textContent = "Listen back, then save, or tap red to record again.";
+    meter.firstChild.style.width = "0"; note.textContent = isSilent(take) ? SILENT_HINT : "Listen back, then save, or tap red to record again.";
     onTake(take);
   }
   btn.addEventListener("click", () => session ? stop() : start());

@@ -1,61 +1,85 @@
-// Records speech from the microphone as uncompressed 16-bit mono WAV.
-// Raw microphone processing is switched off so the archive keeps the true voice.
+// Records speech and saves it as uncompressed 16-bit mono WAV.
+// The phone's own recorder (MediaRecorder) captures the sound, which works reliably on Android and iPhone;
+// the result is then decoded and stored as WAV so the archive keeps a simple, lasting format.
 export const TARGET_RATE = 24000;
 export const MAX_SECONDS = 12; // keeps each clip under the 1 MB database document limit
 
+let sharedCtx = null;
+function audioContext() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!sharedCtx || sharedCtx.state === "closed") sharedCtx = new Ctx();
+  return sharedCtx;
+}
+
 export async function startRecording({ onTick, onLevel } = {}) {
-  if (!navigator.mediaDevices?.getUserMedia) {
-    throw Object.assign(new Error("This browser cannot record. Open the site in Chrome."), { name: "NoSupport" });
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    throw Object.assign(new Error("This browser cannot record."), { name: "NoSupport" });
   }
+  // Create and wake the audio engine while we are still inside the tap, or phones keep it asleep (silent).
+  const ctx = audioContext();
+  ctx.resume?.();
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
   } catch (err) {
-    // Some phones refuse the detailed settings; a permission refusal will fail again here too.
     if (err.name === "NotAllowedError" || err.name === "SecurityError") throw err;
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   }
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  const ctx = new Ctx();
-  const source = ctx.createMediaStreamSource(stream);
-  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  await ctx.resume?.();
+
   const chunks = [];
-  let samples = 0, stopped = false, resolveAuto;
+  const rec = new MediaRecorder(stream);
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(res => { rec.onstop = res; });
+  rec.start(250);
+
+  // Level meter and timer.
+  let analyser = null, raf = 0, resolveAuto;
+  try {
+    const src = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
+    src.connect(analyser);
+  } catch { /* meter is optional */ }
+  const buf = new Float32Array(1024);
+  const t0 = performance.now();
   const autoStop = new Promise(r => { resolveAuto = r; });
-  proc.onaudioprocess = e => {
-    if (stopped) return;
-    const data = new Float32Array(e.inputBuffer.getChannelData(0));
-    chunks.push(data);
-    samples += data.length;
-    let peak = 0;
-    for (let i = 0; i < data.length; i += 16) peak = Math.max(peak, Math.abs(data[i]));
-    onLevel?.(peak);
-    const secs = samples / ctx.sampleRate;
-    onTick?.(secs);
-    if (secs >= MAX_SECONDS) resolveAuto();
+  const tick = () => {
+    const secs = (performance.now() - t0) / 1000;
+    onTick?.(Math.min(secs, MAX_SECONDS));
+    if (analyser) { analyser.getFloatTimeDomainData(buf); let p = 0; for (let i = 0; i < buf.length; i += 8) p = Math.max(p, Math.abs(buf[i])); onLevel?.(p); }
+    if (secs >= MAX_SECONDS) { resolveAuto(); return; }
+    raf = requestAnimationFrame(tick);
   };
-  source.connect(proc);
-  proc.connect(ctx.destination);
+  raf = requestAnimationFrame(tick);
 
   async function stop() {
-    stopped = true;
-    proc.disconnect(); source.disconnect();
+    cancelAnimationFrame(raf);
+    if (rec.state !== "inactive") rec.stop();
+    await stopped;
     stream.getTracks().forEach(t => t.stop());
-    const rate = ctx.sampleRate;
-    await ctx.close();
-    const merged = new Float32Array(samples);
-    let o = 0;
-    for (const c of chunks) { merged.set(c, o); o += c.length; }
-    const pcm = downsample(merged, rate, TARGET_RATE);
-    return { blob: encodeWav(pcm, TARGET_RATE), durationSec: Math.round(pcm.length / TARGET_RATE * 10) / 10, sampleRate: TARGET_RATE };
+    const recorded = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+    let pcm, rate;
+    try {
+      const decoded = await ctx.decodeAudioData(await recorded.arrayBuffer());
+      rate = decoded.sampleRate;
+      pcm = decoded.getChannelData(0);
+    } catch {
+      // Could not convert on this device: keep the phone's own recording instead.
+      return { blob: recorded, durationSec: Math.round((performance.now() - t0) / 100) / 10, sampleRate: 0, peak: 1 };
+    }
+    let peak = 0;
+    for (let i = 0; i < pcm.length; i += 4) peak = Math.max(peak, Math.abs(pcm[i]));
+    // Bring quiet recordings up to a comfortable level (never louder than full scale).
+    const gain = peak > 0.001 && peak < 0.5 ? Math.min(8, 0.9 / peak) : 1;
+    const out = downsample(pcm, rate, TARGET_RATE);
+    if (gain !== 1) for (let i = 0; i < out.length; i++) out[i] *= gain;
+    return { blob: encodeWav(out, TARGET_RATE), durationSec: Math.round(out.length / TARGET_RATE * 10) / 10, sampleRate: TARGET_RATE, peak };
   }
   return { stop, autoStop };
 }
 
 function downsample(buf, from, to) {
-  if (to >= from) return buf;
+  if (to >= from) return Float32Array.from(buf);
   const ratio = from / to, len = Math.floor(buf.length / ratio), out = new Float32Array(len);
   for (let i = 0; i < len; i++) {
     const start = Math.floor(i * ratio), end = Math.min(buf.length, Math.floor((i + 1) * ratio));
@@ -96,3 +120,7 @@ export function micProblem(err) {
   if (n === "NoSupport") return "This browser cannot record. Open the site in Chrome (not inside WhatsApp or Facebook).";
   return "The microphone could not start (" + (n || "unknown reason") + "). Reload the page and try again.";
 }
+
+// Warn when a take is essentially silent.
+export const isSilent = take => typeof take?.peak === "number" && take.peak < 0.01;
+export const SILENT_HINT = "We could not hear anything in that recording. Check that nothing covers the microphone and that no earphones or Bluetooth headset are connected, then record again.";
